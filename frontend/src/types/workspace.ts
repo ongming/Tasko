@@ -1,5 +1,7 @@
 import { LucideIcon } from 'lucide-react'
 
+export type ProjectAccessRole = 'WORKSPACE_ADMIN' | 'OWNER' | 'MEMBER' | 'VIEWER';
+
 export interface Project {
   id: string;
   name: string;
@@ -13,6 +15,8 @@ export interface Project {
   settings?: Record<string, any>;
   workspaceId?: string;
   ownerId?: string;
+  currentUserRole?: ProjectAccessRole;
+  currentUserPermissions?: string[];
   lead?: string;
   status?: string;
   tasks?: number;

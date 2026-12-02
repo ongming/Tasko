@@ -1026,4 +1026,64 @@ describe('ProjectsService - Unit Tests', () => {
       expect(transitionSaveCall[1]).toHaveLength(12); // 4 trạng thái => 4 * 3 cặp 2 chiều
     });
   });
+
+  describe('findById - RBAC user permissions', () => {
+    it('trả về currentUserRole và currentUserPermissions đúng cho MEMBER và OWNER', async () => {
+      const baseProject = {
+        id: 'proj-rbac-1',
+        name: 'RBAC Proj',
+        key: 'RBAC',
+        color: 'bg-indigo-600',
+        description: null,
+        settings: {},
+        methodology: ProjectMethodology.SCRUM,
+        startDate: null,
+        endDate: null,
+        workspace_id: mockWorkspaceId,
+        owner_id: 'owner-user',
+        created_at: new Date(),
+        updated_at: new Date(),
+      } as Project;
+
+      projectRepo.findOne = vi.fn().mockResolvedValue(baseProject);
+      memberRepo.findOne = vi.fn().mockResolvedValue({
+        workspace_id: mockWorkspaceId,
+        user_id: mockUserId,
+        role: WorkspaceRole.MEMBER,
+        roleEntity: { name: 'MEMBER', rolePermissions: [] },
+      });
+      projectMemberRepo.findOne = vi.fn().mockResolvedValue({
+        project_id: baseProject.id,
+        user_id: mockUserId,
+        role: ProjectRole.MEMBER,
+        roleEntity: {
+          name: 'MEMBER',
+          rolePermissions: [
+            { permission: { code: 'TASK_WRITE' } },
+            { permission: { code: 'COLLAB_AND_AI_USE' } },
+            { permission: { code: 'PROJECT_VIEW_ONLY' } },
+          ],
+        },
+      });
+
+      const asMember = await service.findById(mockUserId, baseProject.id);
+      expect(asMember.currentUserRole).toBe('MEMBER');
+      expect(asMember.currentUserPermissions).toEqual([
+        'TASK_WRITE',
+        'COLLAB_AND_AI_USE',
+        'PROJECT_VIEW_ONLY',
+      ]);
+
+      memberRepo.findOne = vi.fn().mockResolvedValue({
+        workspace_id: mockWorkspaceId,
+        user_id: 'owner-user',
+        role: WorkspaceRole.OWNER,
+      });
+      const asOwner = await service.findById('owner-user', baseProject.id);
+      expect(asOwner.currentUserRole).toBe('WORKSPACE_ADMIN');
+      expect(asOwner.currentUserPermissions).toContain('PROJECT_MANAGE');
+      expect(asOwner.currentUserPermissions).toContain('PROJECT_CONFIGURE');
+      expect(asOwner.currentUserPermissions).toContain('SPRINT_MANAGE');
+    });
+  });
 });

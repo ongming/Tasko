@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { TasksService } from './tasks.service.js';
@@ -9,12 +9,14 @@ import { Task, TaskPriority } from './entities/task.entity.js';
 import { Status, StatusCategory } from '../projects/entities/status.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
+import { ProjectMember, ProjectRole } from '../projects/entities/project-member.entity.js';
 import { CustomField, CustomFieldType } from '../projects/entities/custom-field.entity.js';
 import { CustomFieldValue } from './entities/custom-field-value.entity.js';
 import { WorkflowTransition } from '../projects/entities/workflow-transition.entity.js';
 import { Workflow } from '../projects/entities/workflow.entity.js';
 import { Label } from '../projects/entities/label.entity.js';
 import { TaskLabel } from '../projects/entities/task-label.entity.js';
+import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
 
 describe('TasksService - Unit Tests', () => {
   let service: TasksService;
@@ -28,6 +30,8 @@ describe('TasksService - Unit Tests', () => {
   let workflowRepo: Partial<Repository<Workflow>>;
   let labelRepo: Partial<Repository<Label>>;
   let taskLabelRepo: Partial<Repository<TaskLabel>>;
+  let projectMemberRepo: Partial<Repository<ProjectMember>>;
+  let workspaceMemberRepo: Partial<Repository<WorkspaceMember>>;
 
   const mockProjectId = 'project-uuid-111';
   const mockTaskId = 'task-uuid-333';
@@ -106,6 +110,14 @@ describe('TasksService - Unit Tests', () => {
       save: vi.fn(async (data: any) => data),
     };
 
+    projectMemberRepo = {
+      findOne: vi.fn().mockResolvedValue(null),
+    };
+
+    workspaceMemberRepo = {
+      findOne: vi.fn().mockResolvedValue(null),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TasksService,
@@ -119,6 +131,8 @@ describe('TasksService - Unit Tests', () => {
         { provide: getRepositoryToken(Workflow), useValue: workflowRepo },
         { provide: getRepositoryToken(Label), useValue: labelRepo },
         { provide: getRepositoryToken(TaskLabel), useValue: taskLabelRepo },
+        { provide: getRepositoryToken(ProjectMember), useValue: projectMemberRepo },
+        { provide: getRepositoryToken(WorkspaceMember), useValue: workspaceMemberRepo },
       ],
     }).compile();
 
@@ -543,12 +557,62 @@ describe('TasksService - Unit Tests', () => {
   });
 
   describe('deleteTask', () => {
-    it('xóa task thành công', async () => {
-      const mockTask = { id: mockTaskId } as Task;
+    it('xóa task thành công khi user là người tạo công việc', async () => {
+      const mockTask = {
+        id: mockTaskId,
+        project_id: mockProjectId,
+        reporter_id: 'user-1',
+      } as Task;
       vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
       vi.mocked(taskRepo.remove!).mockResolvedValue(mockTask);
 
       const result = await service.deleteTask('user-1', mockTaskId);
+      expect(result).toEqual({ success: true });
+    });
+
+    it('chặn MEMBER xóa task do người khác tạo (ForbiddenException)', async () => {
+      const mockTask = {
+        id: mockTaskId,
+        project_id: mockProjectId,
+        reporter_id: 'author-user',
+      } as Task;
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        workspace_id: 'ws-1',
+        owner_id: 'owner-user',
+      } as Project);
+      vi.mocked(workspaceMemberRepo.findOne!).mockResolvedValue({
+        workspace_id: 'ws-1',
+        user_id: 'member-user',
+      } as any);
+      vi.mocked(projectMemberRepo.findOne!).mockResolvedValue({
+        project_id: mockProjectId,
+        user_id: 'member-user',
+        role: ProjectRole.MEMBER,
+        roleEntity: { name: 'MEMBER', rolePermissions: [] },
+      } as any);
+
+      await expect(service.deleteTask('member-user', mockTaskId)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('cho phép Chủ dự án (OWNER) xóa task do người khác tạo', async () => {
+      const mockTask = {
+        id: mockTaskId,
+        project_id: mockProjectId,
+        reporter_id: 'author-user',
+      } as Task;
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        workspace_id: 'ws-1',
+        owner_id: 'owner-user',
+      } as Project);
+      vi.mocked(taskRepo.remove!).mockResolvedValue(mockTask);
+
+      const result = await service.deleteTask('owner-user', mockTaskId);
       expect(result).toEqual({ success: true });
     });
 

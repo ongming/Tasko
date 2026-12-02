@@ -17,6 +17,7 @@ import { SprintSection } from '@/components/backlog/SprintSection'
 import { CreateSprintModal } from '@/components/backlog/CreateSprintModal'
 import { Button } from '@/components/ui/Button'
 import { useBacklogBoard } from '@/hooks/useBacklogBoard'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import { useAuthStore } from '@/stores/authStore'
 
 export function BacklogView() {
@@ -28,6 +29,7 @@ export function BacklogView() {
   const currentUser = useAuthStore((state) => state.user)
 
   const {
+    project,
     sprints,
     tasks,
     members,
@@ -90,13 +92,26 @@ export function BacklogView() {
     dragDrop,
   } = useBacklogBoard(projectParam)
 
+  const {
+    canWriteTask: canWriteByRole,
+    canManageSprint: canManageSprintByRole,
+    canUseCollabAndAi,
+  } = useProjectPermissions(project)
+
   const isViewer = useMemo(() => {
+    if (project && (project.currentUserRole || project.currentUserPermissions)) {
+      return !canWriteByRole
+    }
     if (!currentUser || members.length === 0) return false
     const matched = members.find(
       (m) => m.userId === currentUser.id || m.user?.id === currentUser.id,
     )
     return matched?.role?.name?.toUpperCase() === 'VIEWER'
-  }, [currentUser, members])
+  }, [project, canWriteByRole, currentUser, members])
+
+  const effectiveCanWriteTask = canWriteByRole && !isViewer
+  const effectiveCanManageSprint = canManageSprintByRole && !isViewer
+  const effectiveCanUseAi = canUseCollabAndAi && !isViewer
 
   const renderIssueIcon = (type?: { name: string; icon: string } | null) => (
     <WorkTypeIcon type={type} variant="badge" />
@@ -143,34 +158,40 @@ export function BacklogView() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Sparkles className="w-3.5 h-3.5 text-indigo-600" />}
-              onClick={() => setIsAiModalOpen(true)}
-              className="!border-indigo-200 !bg-indigo-50/70 hover:!bg-indigo-100/80 !text-indigo-700"
-            >
-              <span>AI Phân tích tài liệu</span>
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Plus className="w-3.5 h-3.5" />}
-              onClick={handleOpenCreateSprintModal}
-            >
-              <span>Tạo Sprint</span>
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Plus className="w-3.5 h-3.5" />}
-              onClick={() => {
-                setCreateTaskInitialSprintId(null)
-                setIsCreateTaskModalOpen(true)
-              }}
-            >
-              <span>Tạo công việc</span>
-            </Button>
+            {effectiveCanUseAi && (
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Sparkles className="w-3.5 h-3.5 text-indigo-600" />}
+                onClick={() => setIsAiModalOpen(true)}
+                className="!border-indigo-200 !bg-indigo-50/70 hover:!bg-indigo-100/80 !text-indigo-700"
+              >
+                <span>AI Phân tích tài liệu</span>
+              </Button>
+            )}
+            {effectiveCanManageSprint && (
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+                onClick={handleOpenCreateSprintModal}
+              >
+                <span>Tạo Sprint</span>
+              </Button>
+            )}
+            {effectiveCanWriteTask && (
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  setCreateTaskInitialSprintId(null)
+                  setIsCreateTaskModalOpen(true)
+                }}
+              >
+                <span>Tạo công việc</span>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -196,12 +217,12 @@ export function BacklogView() {
       {/* 2. Danh sách các Sprint & Kho Backlog */}
       {!isLoading && (
         <DndContext
-          sensors={dragDrop.sensors}
+          sensors={effectiveCanWriteTask ? dragDrop.sensors : undefined}
           collisionDetection={closestCorners}
-          onDragStart={dragDrop.handleDragStart}
-          onDragOver={dragDrop.handleDragOver}
-          onDragEnd={dragDrop.handleDragEnd}
-          onDragCancel={dragDrop.handleDragCancel}
+          onDragStart={effectiveCanWriteTask ? dragDrop.handleDragStart : undefined}
+          onDragOver={effectiveCanWriteTask ? dragDrop.handleDragOver : undefined}
+          onDragEnd={effectiveCanWriteTask ? dragDrop.handleDragEnd : undefined}
+          onDragCancel={effectiveCanWriteTask ? dragDrop.handleDragCancel : undefined}
         >
           <div className="flex flex-col gap-4">
             {activeAndPlannedSprints.map((sprint) => (
@@ -233,6 +254,8 @@ export function BacklogView() {
                 onCloseQuickAdd={() => setIsAddingTaskFor(null)}
                 onConfirmQuickCreate={(id) => handleQuickCreateTask(id)}
                 renderIssueRow={renderIssueRow}
+                canManageSprint={effectiveCanManageSprint}
+                canWriteTask={effectiveCanWriteTask}
               />
             ))}
 
@@ -319,7 +342,7 @@ export function BacklogView() {
                           Hủy
                         </button>
                       </div>
-                    ) : (
+                    ) : effectiveCanWriteTask ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -334,7 +357,7 @@ export function BacklogView() {
                         <Plus className="w-3.5 h-3.5" />
                         <span>Tạo công việc trong Backlog</span>
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               )}
@@ -375,6 +398,8 @@ export function BacklogView() {
                         onStartSprint={setSelectedSprintToStart}
                         onCompleteSprint={setSelectedSprintToComplete}
                         onDeleteSprint={handleDeleteSprint}
+                        canManageSprint={false}
+                        canWriteTask={false}
                         isAddingTask={false}
                         quickTitle=""
                         onChangeQuickTitle={() => {}}
@@ -473,6 +498,7 @@ export function BacklogView() {
           onClose={() => setSelectedTaskId(null)}
           projectIdOrKey={projectParam}
           taskId={selectedTaskId}
+          project={project}
           onTaskUpdated={loadData}
           onTaskDeleted={loadData}
         />

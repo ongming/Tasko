@@ -1,16 +1,25 @@
-import { Injectable, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  Optional,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Task, TaskPriority } from './entities/task.entity.js';
 import { Status, StatusCategory } from '../projects/entities/status.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
+import { ProjectMember, ProjectRole } from '../projects/entities/project-member.entity.js';
 import { CustomField } from '../projects/entities/custom-field.entity.js';
 import { CustomFieldValue } from './entities/custom-field-value.entity.js';
 import { WorkflowTransition } from '../projects/entities/workflow-transition.entity.js';
 import { Workflow } from '../projects/entities/workflow.entity.js';
 import { Label } from '../projects/entities/label.entity.js';
 import { TaskLabel } from '../projects/entities/task-label.entity.js';
+import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
+import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
 import { CreateTaskDto, UpdateTaskDto, MoveTaskDto, TaskQueryDto } from './dto/task.dto.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
@@ -47,6 +56,12 @@ export class TasksService {
     @Optional()
     @InjectRepository(TaskLabel)
     private readonly taskLabelRepository?: Repository<TaskLabel>,
+    @Optional()
+    @InjectRepository(ProjectMember)
+    private readonly projectMemberRepository?: Repository<ProjectMember>,
+    @Optional()
+    @InjectRepository(WorkspaceMember)
+    private readonly workspaceMemberRepository?: Repository<WorkspaceMember>,
     @Optional()
     private readonly notificationsService?: NotificationsService,
   ) {}
@@ -913,6 +928,63 @@ export class TasksService {
     return workflowWarning ? { ...updated, workflowWarning } : updated;
   }
 
+  private async canModerateTasks(projectId: string, userId: string): Promise<boolean> {
+    const project = await this.projectRepository.findOne({ where: { id: projectId } });
+    if (!project) return false;
+    if (project.owner_id === userId) return true;
+
+    if (this.workspaceMemberRepository) {
+      const wsMember = await this.workspaceMemberRepository.findOne({
+        where: { workspace_id: project.workspace_id, user_id: userId },
+        relations: {
+          roleEntity: {
+            rolePermissions: {
+              permission: true,
+            },
+          },
+        },
+      });
+
+      if (wsMember) {
+        const isWsOwner = wsMember.role === WorkspaceRole.OWNER;
+        const isWsAdminRole = wsMember.roleEntity?.name?.toUpperCase() === 'ADMIN';
+        const hasWsAdminPerm = wsMember.roleEntity?.rolePermissions?.some(
+          (rp) => rp.permission?.code === 'WORKSPACE_ADMIN',
+        );
+        if (isWsOwner || isWsAdminRole || hasWsAdminPerm) {
+          return true;
+        }
+      }
+    }
+
+    if (this.projectMemberRepository) {
+      const projMember = await this.projectMemberRepository.findOne({
+        where: { project_id: project.id, user_id: userId },
+        relations: {
+          roleEntity: {
+            rolePermissions: {
+              permission: true,
+            },
+          },
+        },
+      });
+
+      if (projMember) {
+        const isProjOwner =
+          projMember.role === ProjectRole.OWNER ||
+          projMember.roleEntity?.name?.toUpperCase() === 'OWNER';
+        const hasProjectManagePerm = projMember.roleEntity?.rolePermissions?.some(
+          (rp) => rp.permission?.code === 'PROJECT_MANAGE',
+        );
+        if (isProjOwner || hasProjectManagePerm) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   async deleteTask(userId: string, taskId: string) {
     const task = await this.taskRepository.findOne({
       where: { id: taskId },
@@ -920,6 +992,19 @@ export class TasksService {
     });
     if (!task) {
       throw new NotFoundException('Công việc không tồn tại!');
+    }
+
+    // Chỉ người tạo công việc hoặc Chủ dự án / Quản trị viên mới được xóa công việc
+    if (
+      task.reporter_id !== userId &&
+      (this.projectMemberRepository || this.workspaceMemberRepository)
+    ) {
+      const canModerate = await this.canModerateTasks(task.project_id, userId);
+      if (!canModerate) {
+        throw new ForbiddenException(
+          'Chỉ người tạo công việc hoặc Chủ dự án mới có quyền xóa công việc này!',
+        );
+      }
     }
 
     const previousAssigneeId = task.assignee_id;

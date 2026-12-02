@@ -103,6 +103,13 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
   // Kiểm tra quyền quản trị của người dùng hiện tại
   const canManage = useMemo(() => {
     if (!currentUser) return false
+    if (project?.currentUserPermissions?.includes('PROJECT_MANAGE')) return true
+    if (project?.currentUserRole === 'WORKSPACE_ADMIN' || project?.currentUserRole === 'OWNER') {
+      return true
+    }
+    if (project?.currentUserPermissions && !project.currentUserPermissions.includes('PROJECT_MANAGE')) {
+      return false
+    }
     // Là owner của dự án
     if (project?.ownerId && currentUser.id === project.ownerId) return true
     // Hoặc trong project_members có role là OWNER

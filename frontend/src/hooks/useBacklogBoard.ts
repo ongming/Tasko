@@ -5,6 +5,7 @@ import { projectService } from '@/services/projectService'
 import type { Sprint } from '@/types/sprint'
 import type { TaskItem, TaskFilterParams } from '@/types/task'
 import type { ProjectMember } from '@/types/member'
+import type { Project } from '@/types/workspace'
 import type { ProjectLabel, ProjectWorkType } from '@/types/projectConfig'
 import { useDragAndDrop } from '@/hooks/useDragAndDrop'
 import { resolveDropPosition } from '@/utils/dragPosition'
@@ -13,6 +14,7 @@ import { resolveDropPosition } from '@/utils/dragPosition'
  * Custom hook quản lý toàn bộ state, tải dữ liệu, bộ lọc, CRUD Sprint/Task và Kéo-Thả cho BacklogView.
  */
 export function useBacklogBoard(projectParam: string) {
+  const [project, setProject] = useState<Project | null>(null)
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [members, setMembers] = useState<ProjectMember[]>([])
@@ -53,14 +55,16 @@ export function useBacklogBoard(projectParam: string) {
     if (!projectParam) return
     try {
       setIsLoading(true)
-      const [loadedSprints, loadedTasks, loadedMembers, loadedWorkTypes, loadedLabels] =
+      const [loadedProject, loadedSprints, loadedTasks, loadedMembers, loadedWorkTypes, loadedLabels] =
         await Promise.all([
+          projectService.getProjectById?.(projectParam).catch(() => null) ?? Promise.resolve(null),
           sprintService.getSprints(projectParam),
           taskService.getProjectTasks(projectParam),
           projectService.getProjectMembers(projectParam).catch(() => []),
           projectService.getProjectWorkTypes(projectParam).catch(() => []),
           projectService.getProjectLabels?.(projectParam).catch(() => []) ?? Promise.resolve([]),
         ])
+      if (loadedProject) setProject(loadedProject)
       setSprints(loadedSprints)
       setTasks(loadedTasks)
       setMembers(loadedMembers)
@@ -373,6 +377,7 @@ export function useBacklogBoard(projectParam: string) {
   scheduleDebouncedRef.current = dragDrop.scheduleDebounced
 
   return {
+    project,
     sprints,
     tasks,
     members,

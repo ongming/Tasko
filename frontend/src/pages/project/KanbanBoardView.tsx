@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/Button'
 import { KanbanCard } from '@/components/kanban/KanbanCard'
 import { KanbanColumn } from '@/components/kanban/KanbanColumn'
 import { useKanbanBoard, type BoardColumn } from '@/hooks/useKanbanBoard'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import { calculateNewPosition } from '@/utils/dragPosition'
 
 export { calculateNewPosition }
@@ -36,6 +37,7 @@ export function KanbanBoardView() {
   const urlTaskId = searchParams.get('taskId')
 
   const {
+    project,
     columns,
     displayedColumns,
     allTasks,
@@ -77,6 +79,9 @@ export function KanbanBoardView() {
     loadTasksForBoard,
     dragDrop,
   } = useKanbanBoard(projectParam)
+
+  const { canWriteTask, canManageSprint } = useProjectPermissions(project)
+  const effectiveCanMutateBoard = canMutateBoard && canWriteTask
 
   useEffect(() => {
     if (urlTaskId) {
@@ -154,7 +159,7 @@ export function KanbanBoardView() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          {canMutateBoard && (
+          {effectiveCanMutateBoard && (
             <Button
               variant="primary"
               size="sm"
@@ -206,7 +211,7 @@ export function KanbanBoardView() {
                     </span>
                   )}
 
-                  {currentSprint?.status === 'ACTIVE' && (
+                  {currentSprint?.status === 'ACTIVE' && canManageSprint && (
                     <Button
                       variant="success"
                       size="sm"
@@ -217,7 +222,7 @@ export function KanbanBoardView() {
                     </Button>
                   )}
                 </>
-              ) : (
+              ) : canManageSprint ? (
                 <Link
                   to={backlogLink}
                   className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 text-xs font-semibold shadow-2xs transition-all"
@@ -225,6 +230,10 @@ export function KanbanBoardView() {
                   <Play className="w-3 h-3 fill-indigo-700" />
                   <span>Bắt đầu Sprint tại Backlog</span>
                 </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200/80 bg-slate-50 text-slate-500 text-xs font-medium">
+                  Chưa có Sprint đang chạy
+                </span>
               )}
             </div>
           )}
@@ -268,26 +277,30 @@ export function KanbanBoardView() {
           <div className="max-w-md">
             <h3 className="text-sm font-bold text-slate-900">Chưa có Sprint nào đang chạy</h3>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              Trong Scrum, bảng thực thi chỉ hiển thị công việc của Sprint đang hoạt động. Hãy vào Backlog để tạo hoặc bắt đầu Sprint đầu tiên.
+              {canManageSprint
+                ? 'Trong Scrum, bảng thực thi chỉ hiển thị công việc của Sprint đang hoạt động. Hãy vào Backlog để tạo hoặc bắt đầu Sprint đầu tiên.'
+                : 'Trong Scrum, bảng thực thi chỉ hiển thị công việc của Sprint đang hoạt động. Liên hệ Chủ dự án để bắt đầu Sprint.'}
             </p>
           </div>
-          <Link
-            to={backlogLink}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-all"
-          >
-            <Play className="w-3.5 h-3.5 fill-white" />
-            <span>Đi tới Backlog để bắt đầu Sprint</span>
-          </Link>
+          {canManageSprint && (
+            <Link
+              to={backlogLink}
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-all"
+            >
+              <Play className="w-3.5 h-3.5 fill-white" />
+              <span>Đi tới Backlog để bắt đầu Sprint</span>
+            </Link>
+          )}
         </div>
       ) : (
         !isLoading && (
           <DndContext
-            sensors={canMutateBoard ? dragDrop.sensors : undefined}
+            sensors={effectiveCanMutateBoard ? dragDrop.sensors : undefined}
             collisionDetection={closestCorners}
-            onDragStart={canMutateBoard ? dragDrop.handleDragStart : undefined}
-            onDragOver={canMutateBoard ? dragDrop.handleDragOver : undefined}
-            onDragEnd={canMutateBoard ? dragDrop.handleDragEnd : undefined}
-            onDragCancel={canMutateBoard ? dragDrop.handleDragCancel : undefined}
+            onDragStart={effectiveCanMutateBoard ? dragDrop.handleDragStart : undefined}
+            onDragOver={effectiveCanMutateBoard ? dragDrop.handleDragOver : undefined}
+            onDragEnd={effectiveCanMutateBoard ? dragDrop.handleDragEnd : undefined}
+            onDragCancel={effectiveCanMutateBoard ? dragDrop.handleDragCancel : undefined}
           >
             <div className="flex-1 flex gap-3.5 overflow-x-auto pb-4 items-start select-none">
               {displayedColumns.map((column) => (
@@ -309,7 +322,7 @@ export function KanbanBoardView() {
                     setIsCreateModalOpen(true)
                   }}
                   renderWorkTypeIcon={renderWorkTypeIcon}
-                  readOnly={!canMutateBoard}
+                  readOnly={!effectiveCanMutateBoard}
                 />
               ))}
             </div>
@@ -358,6 +371,7 @@ export function KanbanBoardView() {
           }}
           projectIdOrKey={projectParam}
           taskId={selectedTaskId}
+          project={project}
           onTaskUpdated={loadTasksForBoard}
           onTaskDeleted={loadTasksForBoard}
         />

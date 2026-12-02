@@ -10,6 +10,8 @@ export class ProjectResponseDto {
   endDate?: Date | null;
   workspaceId: string;
   ownerId: string;
+  currentUserRole?: 'WORKSPACE_ADMIN' | 'OWNER' | 'MEMBER' | 'VIEWER';
+  currentUserPermissions?: string[];
   createdAt: Date;
   updatedAt: Date;
 }

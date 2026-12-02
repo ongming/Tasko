@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   Settings,
@@ -11,8 +11,10 @@ import {
   CheckCircle2,
   Loader2,
   X,
+  ShieldAlert,
 } from 'lucide-react'
 import { projectService } from '@/services/projectService'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import type { ProjectStatus, ProjectWorkType, Workflow, CustomField } from '@/types/projectConfig'
 import type { Project } from '@/types/workspace'
 import { GeneralSettingsTab } from '@/components/project/settings/GeneralSettingsTab'
@@ -52,6 +54,7 @@ export function ProjectSettingsPage() {
     enabled: !!projectParam,
   })
 
+  const { canConfigureProject } = useProjectPermissions(project)
   const projectId = project?.id || projectParam
 
   const { data: statuses = [] } = useQuery<ProjectStatus[]>({
@@ -83,6 +86,33 @@ export function ProjectSettingsPage() {
       <div className="flex flex-col items-center justify-center py-20 text-slate-400 text-xs gap-2">
         <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
         <span>Đang tải cấu hình dự án...</span>
+      </div>
+    )
+  }
+
+  if (project && !canConfigureProject) {
+    const boardPath =
+      workspaceSlug && (projectKey || project.key)
+        ? `/${workspaceSlug}/${projectKey || project.key}/board`
+        : `/workspace/board?project=${encodeURIComponent(projectParam)}`
+
+    return (
+      <div className="max-w-xl my-8 rounded-2xl border border-amber-200/90 bg-white p-6 shadow-2xs flex flex-col items-start gap-3">
+        <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
+          <ShieldAlert className="w-5 h-5" />
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Không có quyền cấu hình dự án</h2>
+          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+            Chỉ <strong>Chủ sở hữu dự án</strong> hoặc <strong>Quản trị viên Workspace</strong> mới được phép thay đổi cài đặt chung, cột trạng thái, loại công việc, workflow và trường tùy chỉnh.
+          </p>
+        </div>
+        <Link
+          to={boardPath}
+          className="inline-flex items-center px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+        >
+          Quay lại Bảng công việc
+        </Link>
       </div>
     )
   }

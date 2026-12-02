@@ -28,7 +28,9 @@ import { TaskAttachmentsSection } from '@/components/project/TaskAttachmentsSect
 import { TaskCommentsSection } from '@/components/project/TaskCommentsSection'
 import { CreateModuleModal } from '@/components/project/CreateModuleModal'
 import { useAuthStore } from '@/stores/authStore'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import type { TaskItem, TaskPriority } from '@/types/task'
+import type { Project } from '@/types/workspace'
 import type { ProjectStatus, ProjectWorkType, CustomField, ProjectLabel } from '@/types/projectConfig'
 
 const LABEL_COLOR_PRESETS = [
@@ -49,6 +51,7 @@ interface TaskDetailDrawerProps {
   onClose: () => void
   projectIdOrKey: string
   taskId: string | null
+  project?: Project | null
   onTaskUpdated?: () => Promise<void> | void
   onTaskDeleted?: () => Promise<void> | void
 }
@@ -58,10 +61,12 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   onClose,
   projectIdOrKey,
   taskId,
+  project: projectProp = null,
   onTaskUpdated,
   onTaskDeleted,
 }) => {
   const currentUser = useAuthStore((s) => s.user)
+  const [loadedProject, setLoadedProject] = useState<Project | null>(projectProp)
   const [task, setTask] = useState<TaskItem | null>(null)
   const [currentTaskId, setCurrentTaskId] = useState<string | null>(taskId)
   const [isLoading, setIsLoading] = useState(false)
@@ -108,14 +113,36 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const [newModuleTaskTitle, setNewModuleTaskTitle] = useState('')
   const [isAddingModuleTask, setIsAddingModuleTask] = useState(false)
 
+  const effectiveProject = projectProp || loadedProject
+  const {
+    canWriteTask,
+    canManageProject,
+    canDeleteTask: canDeleteByPermission,
+  } = useProjectPermissions(effectiveProject)
+
   // Xác định vai trò của user hiện tại trong dự án
   const currentMember = members.find((m) => m.userId === currentUser?.id)
   const currentRoleName = currentMember?.role?.name?.toUpperCase()
-  const isViewer = currentRoleName === 'VIEWER'
+  const isViewer =
+    currentRoleName === 'VIEWER' ||
+    (Boolean(effectiveProject?.currentUserRole || effectiveProject?.currentUserPermissions) &&
+      !canWriteTask)
   const canModerateComments =
+    canManageProject ||
+    effectiveProject?.currentUserRole === 'WORKSPACE_ADMIN' ||
+    effectiveProject?.currentUserRole === 'OWNER' ||
     currentRoleName === 'OWNER' ||
     currentRoleName === 'ADMIN' ||
-    (!currentMember && Boolean(currentUser))
+    (!currentMember &&
+      !effectiveProject?.currentUserRole &&
+      !effectiveProject?.currentUserPermissions &&
+      Boolean(currentUser))
+
+  const canDeleteThisTask =
+    !isViewer &&
+    (currentRoleName === 'OWNER' ||
+      currentRoleName === 'ADMIN' ||
+      canDeleteByPermission(task?.reporterId || task?.reporter?.id, currentUser?.id))
 
   // 1. Tải cấu hình Project
   useEffect(() => {
@@ -123,8 +150,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
 
     const fetchConfig = async () => {
       try {
-        const [loadedStatuses, loadedTypes, loadedMembers, loadedSprints, loadedCf, loadedLabels, loadedTasks] =
+        const [projData, loadedStatuses, loadedTypes, loadedMembers, loadedSprints, loadedCf, loadedLabels, loadedTasks] =
           await Promise.all([
+            projectProp
+              ? Promise.resolve(projectProp)
+              : (projectService.getProjectById?.(projectIdOrKey).catch(() => null) ?? Promise.resolve(null)),
             projectService.getProjectStatuses(projectIdOrKey).catch(() => []),
             projectService.getProjectWorkTypes(projectIdOrKey).catch(() => []),
             projectService.getProjectMembers(projectIdOrKey).catch(() => []),
@@ -133,6 +163,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
             projectService.getProjectLabels?.(projectIdOrKey).catch(() => []) ?? Promise.resolve([]),
             taskService.getProjectTasks?.(projectIdOrKey).catch(() => []) ?? Promise.resolve([]),
           ])
+        if (projData) setLoadedProject(projData)
         setStatuses(loadedStatuses)
         setWorkTypes(loadedTypes)
         setMembers(loadedMembers)
@@ -507,8 +538,8 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Nút Xóa Task (Ẩn nếu user là VIEWER) */}
-            {!isViewer && (
+            {/* Nút Xóa Task (chỉ người tạo task hoặc Owner / Workspace Admin) */}
+            {canDeleteThisTask && (
               <button
                 type="button"
                 onClick={handleDeleteTask}

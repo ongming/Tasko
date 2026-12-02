@@ -10,6 +10,8 @@ import { WorkflowTransition } from '../projects/entities/workflow-transition.ent
 import { Workflow } from '../projects/entities/workflow.entity.js';
 import { Label } from '../projects/entities/label.entity.js';
 import { TaskLabel } from '../projects/entities/task-label.entity.js';
+import { ProjectMember } from '../projects/entities/project-member.entity.js';
+import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
 import { TasksController } from './tasks.controller.js';
 import { TasksService } from './tasks.service.js';
 
@@ -26,6 +28,8 @@ import { TasksService } from './tasks.service.js';
       Workflow,
       Label,
       TaskLabel,
+      ProjectMember,
+      WorkspaceMember,
     ]),
   ],
   controllers: [TasksController],

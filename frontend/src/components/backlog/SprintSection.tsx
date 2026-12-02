@@ -31,6 +31,8 @@ export interface SprintSectionProps {
   onCloseQuickAdd: () => void
   onConfirmQuickCreate: (sprintId: string) => void
   renderIssueRow: (issue: TaskItem) => React.ReactNode
+  canManageSprint?: boolean
+  canWriteTask?: boolean
 }
 
 export const SprintSection: React.FC<SprintSectionProps> = ({
@@ -50,6 +52,8 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
   onCloseQuickAdd,
   onConfirmQuickCreate,
   renderIssueRow,
+  canManageSprint = true,
+  canWriteTask = true,
 }) => {
   const isActive = sprint.status === 'ACTIVE'
   const isCompleted = sprint.status === 'COMPLETED'
@@ -133,7 +137,7 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
             </span>
           </div>
 
-          {!isActive && !isCompleted && (
+          {!isActive && !isCompleted && canManageSprint && (
             <button
               type="button"
               disabled={hasActiveSprint || sprintTasks.length === 0}
@@ -152,7 +156,7 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
             </button>
           )}
 
-          {isActive && (
+          {isActive && canManageSprint && (
             <button
               type="button"
               onClick={() => onCompleteSprint(sprint)}
@@ -163,7 +167,7 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
             </button>
           )}
 
-          {!isCompleted && onEditSprint && (
+          {!isCompleted && canManageSprint && onEditSprint && (
             <button
               type="button"
               onClick={() => onEditSprint(sprint)}
@@ -174,7 +178,7 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
             </button>
           )}
 
-          {!isCompleted && (
+          {!isCompleted && canManageSprint && (
             <button
               type="button"
               onClick={() => onDeleteSprint(sprint.id)}
@@ -203,7 +207,7 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
             )}
           </SortableContext>
 
-          {!isCompleted && (
+          {!isCompleted && canWriteTask && (
             <div className="p-2 bg-slate-50/50 border-t border-slate-100 flex items-center justify-between">
               {isAddingTask ? (
                 <div className="flex items-center gap-2 w-full">

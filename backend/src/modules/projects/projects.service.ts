@@ -393,12 +393,20 @@ export class ProjectsService {
 
     const member = await this.workspaceMemberRepository.findOne({
       where: { workspace_id: project.workspace_id, user_id: userId },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
     });
     if (!member) {
       throw new ForbiddenException('Bạn không có quyền truy cập vào dự án này!');
     }
 
-    return this.mapToResponse(project);
+    const access = await this.resolveUserProjectAccess(project, userId, member);
+    return this.mapToResponse(project, access);
   }
 
   /**
@@ -1528,7 +1536,83 @@ export class ProjectsService {
     return { projectId: project.id, starred: true };
   }
 
-  private mapToResponse(project: Project): ProjectResponseDto {
+  private async resolveUserProjectAccess(
+    project: Project,
+    userId: string,
+    wsMember: WorkspaceMember,
+  ): Promise<{
+    currentUserRole?: 'WORKSPACE_ADMIN' | 'OWNER' | 'MEMBER' | 'VIEWER';
+    currentUserPermissions?: string[];
+  }> {
+    const allProjectPermissions = [
+      'PROJECT_CONFIGURE',
+      'PROJECT_MANAGE',
+      'SPRINT_MANAGE',
+      'TASK_WRITE',
+      'COLLAB_AND_AI_USE',
+      'PROJECT_VIEW_ONLY',
+    ];
+    const defaultRolePermissions: Record<'OWNER' | 'MEMBER' | 'VIEWER', string[]> = {
+      OWNER: allProjectPermissions,
+      MEMBER: ['TASK_WRITE', 'COLLAB_AND_AI_USE', 'PROJECT_VIEW_ONLY'],
+      VIEWER: ['PROJECT_VIEW_ONLY'],
+    };
+
+    const isWsOwner = wsMember.role === WorkspaceRole.OWNER;
+    const isWsAdminRole = wsMember.roleEntity?.name?.toUpperCase() === 'ADMIN';
+    const hasWsAdminPerm = wsMember.roleEntity?.rolePermissions?.some(
+      (rp) => rp.permission?.code === 'WORKSPACE_ADMIN',
+    );
+    if (isWsOwner || isWsAdminRole || hasWsAdminPerm) {
+      return {
+        currentUserRole: 'WORKSPACE_ADMIN',
+        currentUserPermissions: allProjectPermissions,
+      };
+    }
+
+    if (project.owner_id === userId) {
+      return {
+        currentUserRole: 'OWNER',
+        currentUserPermissions: allProjectPermissions,
+      };
+    }
+
+    const projMember = await this.projectMemberRepository.findOne({
+      where: { project_id: project.id, user_id: userId },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
+    });
+    if (!projMember) {
+      return {};
+    }
+
+    const rawRole = (projMember.roleEntity?.name || projMember.role || 'MEMBER').toUpperCase();
+    const normalizedRole: 'OWNER' | 'MEMBER' | 'VIEWER' =
+      rawRole === 'OWNER' || rawRole === 'VIEWER' ? rawRole : 'MEMBER';
+
+    const dbPerms =
+      projMember.roleEntity?.rolePermissions
+        ?.map((rp) => rp.permission?.code)
+        .filter((code): code is string => Boolean(code)) || [];
+
+    return {
+      currentUserRole: normalizedRole,
+      currentUserPermissions: dbPerms.length > 0 ? dbPerms : defaultRolePermissions[normalizedRole],
+    };
+  }
+
+  private mapToResponse(
+    project: Project,
+    access?: {
+      currentUserRole?: 'WORKSPACE_ADMIN' | 'OWNER' | 'MEMBER' | 'VIEWER';
+      currentUserPermissions?: string[];
+    },
+  ): ProjectResponseDto {
     return {
       id: project.id,
       name: project.name,
@@ -1541,6 +1625,10 @@ export class ProjectsService {
       endDate: project.endDate,
       workspaceId: project.workspace_id,
       ownerId: project.owner_id,
+      ...(access?.currentUserRole ? { currentUserRole: access.currentUserRole } : {}),
+      ...(access?.currentUserPermissions
+        ? { currentUserPermissions: access.currentUserPermissions }
+        : {}),
       createdAt: project.created_at,
       updatedAt: project.updated_at,
     };

@@ -350,6 +350,7 @@ export function useKanbanBoard(projectParam: string) {
   }
 
   return {
+    project,
     columns,
     displayedColumns,
     allTasks,

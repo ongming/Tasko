@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { projectService } from '@/services/projectService'
 import { isScrumProject } from '@/utils/projectMethod'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import type { Project, ProjectViewType } from '@/types/workspace'
 
 // All possible view types available in the project
@@ -82,6 +83,7 @@ export function ProjectTabBar({ project }: ProjectTabBarProps = {}) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const closingViewRef = useRef<string | null>(null)
+  const { canConfigureProject } = useProjectPermissions(project)
 
   // Hàm sinh đường dẫn linh hoạt (hỗ trợ cả RESTful /:workspace/:key/tab và /workspace/tab?project=...)
   const getTabPath = (tabId: string) => {
@@ -280,8 +282,8 @@ export function ProjectTabBar({ project }: ProjectTabBarProps = {}) {
                     <span>{tab.label}</span>
                   </Link>
 
-                  {/* Nút đóng dành cho các view phụ không phải Core */}
-                  {!tab.isCore && (
+                  {/* Nút đóng dành cho các view phụ không phải Core (chỉ Owner / Admin) */}
+                  {!tab.isCore && canConfigureProject && (
                     <button
                       type="button"
                       onClick={(e) => handleRemoveTab(e, tab.id)}
@@ -296,8 +298,9 @@ export function ProjectTabBar({ project }: ProjectTabBarProps = {}) {
             })}
           </div>
 
-          {/* Nút '+' Thêm View - Đặt ngoài scroll container để popup KHÔNG BAO GIỜ bị overflow clip */}
-          <div className="relative shrink-0 flex items-center" ref={dropdownRef}>
+          {/* Nút '+' Thêm View - chỉ hiển thị khi có quyền cấu hình dự án */}
+          {canConfigureProject && (
+            <div className="relative shrink-0 flex items-center" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setIsDropdownOpen((prev) => !prev)}
@@ -353,24 +356,27 @@ export function ProjectTabBar({ project }: ProjectTabBarProps = {}) {
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Nút Cài đặt dự án */}
-        <div className="shrink-0 flex items-center pl-2">
-          <Link
-            to={getTabPath('settings')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-              isTabActive('settings')
-                ? 'bg-indigo-50 text-indigo-600 font-semibold'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
-            }`}
-            title="Cài đặt dự án"
-          >
-            <Settings className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Cài đặt</span>
-          </Link>
-        </div>
+        {/* Nút Cài đặt dự án (chỉ hiển thị với Owner / Workspace Admin) */}
+        {canConfigureProject && (
+          <div className="shrink-0 flex items-center pl-2">
+            <Link
+              to={getTabPath('settings')}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                isTabActive('settings')
+                  ? 'bg-indigo-50 text-indigo-600 font-semibold'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+              }`}
+              title="Cài đặt dự án"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cài đặt</span>
+            </Link>
+          </div>
+        )}
       </nav>
     </div>
   )
