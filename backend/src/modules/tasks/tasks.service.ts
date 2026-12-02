@@ -95,6 +95,17 @@ export class TasksService {
     const fromStatusId = fromStatus?.id;
     if (!fromStatusId) return {};
 
+    // Khi workflow chưa có bất kỳ mũi tên quy trình nào (0 transitions),
+    // coi như chưa áp đặt ràng buộc luồng và cho phép chuyển tự do mặc định.
+    if (typeof this.workflowTransitionRepository.count === 'function') {
+      const configuredCount = await this.workflowTransitionRepository.count({
+        where: { workflowId },
+      });
+      if (configuredCount === 0) {
+        return {};
+      }
+    }
+
     const transition = await this.workflowTransitionRepository.findOne({
       where: {
         workflowId,

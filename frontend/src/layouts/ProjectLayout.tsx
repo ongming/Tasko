@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react'
 import { Outlet, useSearchParams, useParams } from 'react-router-dom'
 import { Star, Share2 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import ProjectTabBar from '@/components/project/ProjectTabBar'
 import { ProjectMembersModal } from '@/components/project/ProjectMembersModal'
 import { useAuthStore } from '@/stores/authStore'
-import { projectService } from '@/services/projectService'
+import { projectService, type StarredProjectItem } from '@/services/projectService'
 import type { Project } from '@/types/workspace'
 
 export function ProjectLayout() {
-  const [isFavorite, setIsFavorite] = useState(false)
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false)
+  const queryClient = useQueryClient()
   const { projectKey } = useParams<{ workspaceSlug?: string; projectKey?: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const projectParam = projectKey || searchParams.get('project') || searchParams.get('projectId')
@@ -32,6 +32,67 @@ export function ProjectLayout() {
       return data
     },
     enabled: !!projectParam,
+  })
+
+  const { data: starredProjects = [] } = useQuery<StarredProjectItem[]>({
+    queryKey: ['starred-projects'],
+    queryFn: async () => (await projectService.getStarredProjects?.()) ?? [],
+    enabled: !!user,
+  })
+
+  const isFavorite = Boolean(
+    project?.id && starredProjects.some((item) => item.id === project.id),
+  )
+
+  useEffect(() => {
+    const handleStarredUpdated = () => {
+      queryClient.invalidateQueries({ queryKey: ['starred-projects'] })
+    }
+    window.addEventListener('starred-projects-updated', handleStarredUpdated)
+    return () => {
+      window.removeEventListener('starred-projects-updated', handleStarredUpdated)
+    }
+  }, [queryClient])
+
+  const { mutate: toggleStar, isPending: isTogglingStar } = useMutation({
+    mutationFn: async (targetId: string) => {
+      if (!projectService.toggleStarProject) {
+        throw new Error('Star service unavailable')
+      }
+      return projectService.toggleStarProject(targetId)
+    },
+    onMutate: async (targetId: string) => {
+      await queryClient.cancelQueries({ queryKey: ['starred-projects'] })
+      const previous = queryClient.getQueryData<StarredProjectItem[]>(['starred-projects'])
+      if (project && previous) {
+        const exists = previous.some((item) => item.id === project.id)
+        const next: StarredProjectItem[] = exists
+          ? previous.filter((item) => item.id !== project.id)
+          : [
+              {
+                id: project.id,
+                key: project.key,
+                name: project.name,
+                color: project.color || 'bg-indigo-600',
+                workspaceSlug: '',
+                workspaceName: '',
+                starredAt: new Date().toISOString(),
+              },
+              ...previous,
+            ]
+        queryClient.setQueryData(['starred-projects'], next)
+      }
+      return { previous }
+    },
+    onError: (_err, _targetId, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(['starred-projects'], context.previous)
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['starred-projects'] })
+      window.dispatchEvent(new CustomEvent('starred-projects-updated'))
+    },
   })
 
   // Lấy danh sách thành viên thực tế của dự án để hiển thị avatar trên Header
@@ -57,8 +118,9 @@ export function ProjectLayout() {
             </h1>
             <button
               type="button"
-              onClick={() => setIsFavorite(!isFavorite)}
-              className="p-1 rounded-md hover:bg-slate-100 text-slate-400 hover:text-amber-500 transition-colors cursor-pointer"
+              onClick={() => project?.id && toggleStar(project.id)}
+              disabled={!project?.id || isTogglingStar}
+              className="p-1 rounded-md hover:bg-slate-100 text-slate-400 hover:text-amber-500 transition-colors cursor-pointer disabled:opacity-50"
               title={isFavorite ? 'Bỏ đánh dấu yêu thích' : 'Đánh dấu dự án yêu thích'}
               aria-label="Đánh dấu dự án yêu thích"
             >

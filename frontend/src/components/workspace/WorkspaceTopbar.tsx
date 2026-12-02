@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { 
-  Search, 
   Settings, 
   Menu, 
   LogOut,
@@ -12,6 +11,7 @@ import Logo from '@/components/Logo'
 import { useAuthStore } from '@/stores/authStore'
 import { authService } from '@/services/authService'
 import { NotificationBell } from './NotificationBell'
+import { GlobalSearchBar } from './GlobalSearchBar'
 
 export interface WorkspaceTopbarProps {
   onToggleMobileSidebar?: () => void;
@@ -26,24 +26,11 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [avatarError, setAvatarError] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
 
   // Tự động khôi phục cờ lỗi ảnh khi avatar URL thay đổi
   useEffect(() => {
     setAvatarError(false)
   }, [user?.avatar_url, user?.avatarUrl])
-
-  // Bắt phím tắt Ctrl + K / Cmd + K để focus nhanh vào thanh tìm kiếm
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        searchInputRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
 
   // Đóng dropdown khi nhấn ra ngoài
   useEffect(() => {
@@ -107,20 +94,7 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
 
       {/* 2. Middle: Global Search bar + Quick Create button (Jira style) */}
       <div className="flex items-center gap-2.5 flex-1 max-w-xl mx-1 sm:mx-4">
-        <div className="relative w-full">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            placeholder="Tìm kiếm công việc, dự án, thành viên... (Ctrl + K)"
-            aria-label="Tìm kiếm toàn hệ thống"
-            className="w-full h-9 pl-9 pr-14 bg-slate-100/80 hover:bg-slate-100 focus:bg-white border border-slate-200/90 rounded-lg text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
-          />
-          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 bg-white px-1.5 py-0.5 rounded border border-slate-200 pointer-events-none shadow-2xs">
-            <span>Ctrl</span>
-            <span>K</span>
-          </div>
-        </div>
+        <GlobalSearchBar />
       </div>
 
       {/* 3. Right: Notifications, Settings, Profile */}

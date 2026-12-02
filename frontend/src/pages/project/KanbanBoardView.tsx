@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
 import {
   Plus,
@@ -31,8 +31,9 @@ export type { BoardColumn }
 
 export function KanbanBoardView() {
   const { workspaceSlug, projectKey } = useParams<{ workspaceSlug?: string; projectKey?: string }>()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const projectParam = projectKey || searchParams.get('project') || searchParams.get('projectId') || ''
+  const urlTaskId = searchParams.get('taskId')
 
   const {
     columns,
@@ -76,6 +77,12 @@ export function KanbanBoardView() {
     loadTasksForBoard,
     dragDrop,
   } = useKanbanBoard(projectParam)
+
+  useEffect(() => {
+    if (urlTaskId) {
+      setSelectedTaskId(urlTaskId)
+    }
+  }, [urlTaskId, setSelectedTaskId])
 
   const renderWorkTypeIcon = (typeName?: string | null) => (
     <WorkTypeIcon typeName={typeName} />
@@ -341,7 +348,14 @@ export function KanbanBoardView() {
       {selectedTaskId && (
         <TaskDetailDrawer
           isOpen={Boolean(selectedTaskId)}
-          onClose={() => setSelectedTaskId(null)}
+          onClose={() => {
+            setSelectedTaskId(null)
+            if (searchParams.has('taskId')) {
+              const next = new URLSearchParams(searchParams)
+              next.delete('taskId')
+              setSearchParams(next, { replace: true })
+            }
+          }}
           projectIdOrKey={projectParam}
           taskId={selectedTaskId}
           onTaskUpdated={loadTasksForBoard}

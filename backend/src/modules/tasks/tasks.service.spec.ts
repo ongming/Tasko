@@ -88,6 +88,7 @@ describe('TasksService - Unit Tests', () => {
     workflowTransitionRepo = {
       findOne: vi.fn(),
       find: vi.fn(),
+      count: vi.fn().mockResolvedValue(1),
     };
 
     workflowRepo = {
@@ -287,7 +288,7 @@ describe('TasksService - Unit Tests', () => {
         type: { id: 'wt-1', name: 'Task', workflowId: 'wf-strict-1' },
       } as any;
 
-      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce(mockTask);
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
       vi.mocked(statusRepo.findOne!).mockResolvedValue({
         id: 'status-done',
         name: 'Done',
@@ -313,7 +314,7 @@ describe('TasksService - Unit Tests', () => {
         type: null,
       } as any;
 
-      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce(mockTask);
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
       vi.mocked(statusRepo.findOne!).mockResolvedValue({
         id: 'status-review',
         name: 'Kiểm tra',
@@ -330,6 +331,43 @@ describe('TasksService - Unit Tests', () => {
           toStatusId: 'status-review',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('cho phép chuyển trạng thái tự do mặc định khi workflow chưa nối bước chuyển nào (0 transitions)', async () => {
+      const mockTask = {
+        id: mockTaskId,
+        project_id: mockProjectId,
+        status_id: 'status-todo',
+        status: {
+          id: 'status-todo',
+          name: 'Cần làm',
+          category: StatusCategory.TODO,
+          position: 1000,
+        },
+        type: null,
+      } as any;
+
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
+      vi.mocked(statusRepo.findOne!).mockResolvedValue({
+        id: 'status-done',
+        name: 'Hoàn thành',
+        category: StatusCategory.DONE,
+        position: 4000,
+        project_id: mockProjectId,
+      } as Status);
+      vi.mocked(workflowRepo.findOne!).mockResolvedValue({
+        id: 'wf-project-empty',
+        projectId: mockProjectId,
+      } as Workflow);
+      vi.mocked(workflowTransitionRepo.count!).mockResolvedValue(0);
+      vi.mocked(workflowTransitionRepo.findOne!).mockResolvedValue(null);
+
+      await expect(
+        service.moveTask('user-1', mockTaskId, {
+          toStatusId: 'status-done',
+        }),
+      ).resolves.toBeDefined();
+      expect(taskRepo.save).toHaveBeenCalled();
     });
 
     it('cho phép kéo ngược về trạng thái trước đó ngoài luồng quy trình nhưng trả về workflowWarning', async () => {
@@ -377,7 +415,7 @@ describe('TasksService - Unit Tests', () => {
         type: { id: 'wt-1', name: 'Task', workflowId: 'wf-1' },
       } as any;
 
-      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce(mockTask);
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
       vi.mocked(statusRepo.findOne!).mockResolvedValue({
         id: 'status-in-progress',
         name: 'In Progress',
@@ -462,7 +500,7 @@ describe('TasksService - Unit Tests', () => {
         type: { id: 'wt-1', name: 'Task', workflowId: 'wf-strict-1' },
       } as any;
 
-      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce(mockTask);
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
       vi.mocked(statusRepo.findOne!).mockResolvedValue({
         id: 'status-done',
         name: 'Done',
@@ -486,7 +524,7 @@ describe('TasksService - Unit Tests', () => {
         type: { id: 'wt-1', name: 'Task', workflowId: 'wf-1' },
       } as any;
 
-      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce(mockTask);
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
       vi.mocked(statusRepo.findOne!).mockResolvedValue({
         id: 'status-in-progress',
         name: 'In Progress',

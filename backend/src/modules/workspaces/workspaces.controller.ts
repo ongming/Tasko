@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -45,6 +46,30 @@ export class WorkspacesController {
   @Get()
   async findAll(@CurrentUser('id') userId: string) {
     return this.workspacesService.findAllByUser(userId);
+  }
+
+  /**
+   * GET /api/v1/workspaces/search?q=... - Tìm kiếm toàn cục trên tất cả Workspace của user
+   */
+  @Get('search')
+  async searchGlobal(
+    @CurrentUser('id') userId: string,
+    @Query('q') q?: string,
+  ) {
+    return this.workspacesService.searchAllForUser(userId, q || '');
+  }
+
+  /**
+   * GET /api/v1/workspaces/:slug/search?q=... - Tìm kiếm toàn cục theo Workspace
+   */
+  @Get(':slug/search')
+  @RequirePermission('WORKSPACE_PROJECT_VIEW')
+  async searchInWorkspace(
+    @CurrentUser('id') userId: string,
+    @Param('slug') slug: string,
+    @Query('q') q?: string,
+  ) {
+    return this.workspacesService.searchInWorkspace(userId, slug, q || '');
   }
 
   /**

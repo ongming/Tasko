@@ -19,6 +19,7 @@ import { Workflow } from './entities/workflow.entity.js';
 import { WorkflowTransition } from './entities/workflow-transition.entity.js';
 import { CustomField, CustomFieldType } from './entities/custom-field.entity.js';
 import { Label } from './entities/label.entity.js';
+import { StarredProject } from './entities/starred-project.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
 import { Workspace } from '../workspaces/entities/workspace.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
@@ -42,6 +43,7 @@ describe('ProjectsService - Unit Tests', () => {
   let workflowTransitionRepo: Partial<Repository<WorkflowTransition>>;
   let customFieldRepo: Partial<Repository<CustomField>>;
   let labelRepo: Partial<Repository<Label>>;
+  let starredProjectRepo: Partial<Repository<StarredProject>>;
   let taskRepo: Partial<Repository<Task>>;
   let mockQueryRunner: any;
 
@@ -147,6 +149,20 @@ describe('ProjectsService - Unit Tests', () => {
       remove: vi.fn(),
     };
 
+    labelRepo = {
+      find: vi.fn().mockResolvedValue([]),
+      findOne: vi.fn(),
+      create: vi.fn((data: any) => ({ id: 'label-uuid-1', ...data })),
+      save: vi.fn(async (data: any) => data),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    starredProjectRepo = {
+      find: vi.fn().mockResolvedValue([]),
+      findOne: vi.fn(),
+      create: vi.fn((data: any) => ({ id: 'star-uuid-1', createdAt: new Date('2026-01-01'), ...data })),
+      save: vi.fn(async (data: any) => data),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
     taskRepo = {
       count: vi.fn().mockResolvedValue(0),
       update: vi.fn().mockResolvedValue(undefined),
@@ -196,6 +212,7 @@ describe('ProjectsService - Unit Tests', () => {
         { provide: getRepositoryToken(WorkflowTransition), useValue: workflowTransitionRepo },
         { provide: getRepositoryToken(CustomField), useValue: customFieldRepo },
         { provide: getRepositoryToken(Label), useValue: labelRepo },
+        { provide: getRepositoryToken(StarredProject), useValue: starredProjectRepo },
         { provide: getRepositoryToken(Task), useValue: taskRepo },
         { provide: getRepositoryToken(Workspace), useValue: workspaceRepo },
         { provide: getRepositoryToken(WorkspaceMember), useValue: memberRepo },
@@ -868,6 +885,145 @@ describe('ProjectsService - Unit Tests', () => {
       await expect(service.deleteWorkType('proj-1', 'wt-mod')).rejects.toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('Starred Projects', () => {
+    it('đánh dấu sao rồi bỏ đánh dấu sao dự án thành công', async () => {
+      projectRepo.findOne = vi.fn().mockResolvedValue({
+        id: 'proj-1',
+        workspace_id: mockWorkspaceId,
+      });
+      memberRepo.findOne = vi.fn().mockResolvedValue({
+        workspace_id: mockWorkspaceId,
+        user_id: mockUserId,
+      });
+
+      starredProjectRepo.findOne = vi.fn().mockResolvedValue(null);
+      const added = await service.toggleStarProject(mockUserId, 'proj-1');
+      expect(added).toEqual({ projectId: 'proj-1', starred: true });
+      expect(starredProjectRepo.save).toHaveBeenCalled();
+
+      starredProjectRepo.findOne = vi.fn().mockResolvedValue({
+        id: 'star-1',
+        userId: mockUserId,
+        projectId: 'proj-1',
+      } as StarredProject);
+      const removed = await service.toggleStarProject(mockUserId, 'proj-1');
+      expect(removed).toEqual({ projectId: 'proj-1', starred: false });
+      expect(starredProjectRepo.remove).toHaveBeenCalled();
+    });
+
+    it('chặn người dùng ngoài workspace đánh dấu sao dự án', async () => {
+      projectRepo.findOne = vi.fn().mockResolvedValue({
+        id: 'proj-1',
+        workspace_id: mockWorkspaceId,
+      });
+      memberRepo.findOne = vi.fn().mockResolvedValue(null);
+
+      await expect(service.toggleStarProject(mockUserId, 'proj-1')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('lấy danh sách dự án đã đánh dấu sao và lọc dự án đã xóa mềm hoặc ngoài workspace', async () => {
+      memberRepo.find = vi.fn().mockResolvedValue([{ workspace_id: mockWorkspaceId }]);
+      starredProjectRepo.find = vi.fn().mockResolvedValue([
+        {
+          id: 'star-1',
+          createdAt: new Date('2026-01-01'),
+          project: {
+            id: 'proj-1',
+            key: 'TASKO',
+            name: 'Tasko Core',
+            color: 'bg-indigo-600',
+            workspace_id: mockWorkspaceId,
+            deleted_at: null,
+            workspace: { id: mockWorkspaceId, slug: 'my-ws', name: 'My WS' },
+          },
+        },
+        {
+          id: 'star-deleted',
+          createdAt: new Date('2026-01-01'),
+          project: {
+            id: 'proj-2',
+            key: 'DEL',
+            name: 'Deleted',
+            color: 'bg-rose-600',
+            workspace_id: mockWorkspaceId,
+            deleted_at: new Date('2026-01-02'),
+            workspace: { id: mockWorkspaceId, slug: 'my-ws', name: 'My WS' },
+          },
+        },
+        {
+          id: 'star-foreign',
+          createdAt: new Date('2026-01-01'),
+          project: {
+            id: 'proj-3',
+            key: 'FOR',
+            name: 'Foreign',
+            color: 'bg-emerald-600',
+            workspace_id: 'other-ws',
+            deleted_at: null,
+            workspace: { id: 'other-ws', slug: 'other', name: 'Other' },
+          },
+        },
+      ]);
+
+      const result = await service.getStarredProjects(mockUserId);
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        id: 'proj-1',
+        key: 'TASKO',
+        name: 'Tasko Core',
+        workspaceSlug: 'my-ws',
+        workspaceName: 'My WS',
+      });
+    });
+
+    it('tạo đủ WorkflowTransition 2 chiều cho toàn bộ 4 cột khi khởi tạo dự án', async () => {
+      workspaceRepo.findOne = vi.fn().mockResolvedValue({ id: mockWorkspaceId });
+      memberRepo.findOne = vi.fn().mockResolvedValue({
+        workspace_id: mockWorkspaceId,
+        user_id: mockUserId,
+        role: WorkspaceRole.OWNER,
+      });
+      projectRepo.findOne = vi.fn().mockResolvedValue(null);
+
+      let statusCounter = 0;
+      mockQueryRunner.manager.create = vi.fn((_entityClass: any, data: any) => ({ ...data }));
+      mockQueryRunner.manager.save = vi.fn(async (_entityClass: any, data: any) => {
+        if (Array.isArray(data)) {
+          return data.map((item) => ({
+            ...item,
+            id: item.id || `gen-id-${++statusCounter}`,
+          }));
+        }
+        return {
+          ...data,
+          id: data.id || 'gen-single-id',
+          created_at: new Date('2026-01-01'),
+          updated_at: new Date('2026-01-01'),
+        };
+      });
+
+      await service.create(mockUserId, {
+        name: 'Dự án Đa dụng Kanban',
+        key: 'DADDK',
+        workspaceId: mockWorkspaceId,
+        workflow: [
+          { label: 'Cần làm', category: 'IN_PROGRESS' },
+          { label: 'Đang làm', category: 'IN_PROGRESS' },
+          { label: 'Kiểm tra', category: 'IN_PROGRESS' },
+          { label: 'Hoàn thành', category: 'IN_PROGRESS' },
+        ],
+      });
+
+      const transitionSaveCall = mockQueryRunner.manager.save.mock.calls.find(
+        (call: any[]) => call[0] === WorkflowTransition,
+      );
+      expect(transitionSaveCall).toBeDefined();
+      expect(transitionSaveCall[1]).toHaveLength(12); // 4 trạng thái => 4 * 3 cặp 2 chiều
     });
   });
 });

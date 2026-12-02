@@ -315,4 +315,26 @@ export const projectService = {
    */
   getRoles: (scope?: 'WORKSPACE' | 'PROJECT') =>
     api.get<Role[]>(scope ? `/roles?scope=${encodeURIComponent(scope)}` : '/roles'),
+
+  /**
+   * Lấy danh sách dự án đã đánh dấu sao của người dùng hiện tại
+   */
+  getStarredProjects: () =>
+    api.get<StarredProjectItem[]>('/projects/starred'),
+
+  /**
+   * Bật/tắt đánh dấu sao dự án theo ID hoặc Key
+   */
+  toggleStarProject: (projectIdOrKey: string) =>
+    api.post<{ projectId: string; starred: boolean }>(`/projects/${projectIdOrKey}/star`, {}),
+}
+
+export interface StarredProjectItem {
+  id: string
+  key: string
+  name: string
+  color: string
+  workspaceSlug: string
+  workspaceName: string
+  starredAt: string
 }

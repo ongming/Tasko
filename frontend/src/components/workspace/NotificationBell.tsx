@@ -131,7 +131,8 @@ export const NotificationBell: React.FC = () => {
     const targetSlug = item.data?.workspaceSlug || workspaceSlug
     const targetProject = item.data?.projectKey || item.data?.projectId
     if (targetSlug && targetProject) {
-      navigate(`/${targetSlug}/${targetProject}/board`)
+      const taskQuery = item.data?.taskId ? `?taskId=${encodeURIComponent(item.data.taskId)}` : ''
+      navigate(`/${targetSlug}/${targetProject}/board${taskQuery}`)
     }
   }
 

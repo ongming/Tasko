@@ -221,8 +221,41 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
     }
   }
 
+  const loadStarredProjects = async () => {
+    try {
+      const starredList = (await projectService.getStarredProjects?.()) ?? []
+      setStarredItems(
+        starredList.map((sp) => ({
+          id: sp.id,
+          name: sp.name,
+          subtitle: sp.workspaceName ? `${sp.key} • ${sp.workspaceName}` : sp.key,
+          initial: sp.key.slice(0, 2).toUpperCase(),
+          color: sp.color || 'bg-indigo-600',
+          path: sp.workspaceSlug
+            ? `/${sp.workspaceSlug}/${sp.key}/board`
+            : `/workspace/board?project=${encodeURIComponent(sp.key)}`,
+        }))
+      )
+    } catch {
+      // Bỏ qua lỗi nếu tải danh sách sao thất bại
+    }
+  }
+
   useEffect(() => {
     reloadWorkspaces()
+    loadStarredProjects()
+  }, [])
+
+  useEffect(() => {
+    const handleStarredUpdated = () => {
+      loadStarredProjects()
+    }
+    window.addEventListener('starred-projects-updated', handleStarredUpdated)
+    window.addEventListener('project-deleted', handleStarredUpdated)
+    return () => {
+      window.removeEventListener('starred-projects-updated', handleStarredUpdated)
+      window.removeEventListener('project-deleted', handleStarredUpdated)
+    }
   }, [])
 
   // Tải lại dự án khi người dùng đổi workspace hoặc khi có project mới được tạo
@@ -286,16 +319,31 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
       }
       setStarredCoords({ top, left })
     }
+    if (!isStarredOpen) {
+      loadStarredProjects()
+    }
     setIsStarredOpen((prev) => !prev)
   }
 
-  const handleRemoveStarred = (id: string) => {
+  const handleRemoveStarred = async (id: string) => {
+    const previous = starredItems
     setStarredItems((prev) => prev.filter((item) => item.id !== id))
+    try {
+      await projectService.toggleStarProject?.(id)
+      window.dispatchEvent(new CustomEvent('starred-projects-updated'))
+    } catch {
+      setStarredItems(previous)
+    }
   }
 
-  const filteredStarredItems = starredItems.filter((item) =>
-    item.name.toLowerCase().includes(starredSearch.toLowerCase().trim())
-  )
+  const filteredStarredItems = starredItems.filter((item) => {
+    const keyword = starredSearch.toLowerCase().trim()
+    if (!keyword) return true
+    return (
+      item.name.toLowerCase().includes(keyword) ||
+      item.subtitle.toLowerCase().includes(keyword)
+    )
+  })
 
   // Mở dropdown và tính toán toạ độ vị trí trên màn hình
   const toggleWorkspaceDropdown = () => {
@@ -865,7 +913,10 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
                       }}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className={`w-7 h-7 rounded-lg ${item.color} text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs`}>
+                        <div
+                          className={`w-7 h-7 rounded-lg ${item.color?.startsWith('#') ? '' : item.color || 'bg-indigo-600'} text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs`}
+                          style={item.color?.startsWith('#') ? { backgroundColor: item.color } : undefined}
+                        >
                           {item.initial}
                         </div>
                         <div className="flex flex-col min-w-0">

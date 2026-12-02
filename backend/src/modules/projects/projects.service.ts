@@ -16,6 +16,7 @@ import { Workflow } from './entities/workflow.entity.js';
 import { WorkflowTransition } from './entities/workflow-transition.entity.js';
 import { CustomField, CustomFieldType } from './entities/custom-field.entity.js';
 import { Label } from './entities/label.entity.js';
+import { StarredProject } from './entities/starred-project.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
 import { Workspace } from '../workspaces/entities/workspace.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
@@ -90,6 +91,10 @@ export class ProjectsService {
     @Optional()
     @InjectRepository(Label)
     private readonly labelRepository?: Repository<Label>,
+
+    @Optional()
+    @InjectRepository(StarredProject)
+    private readonly starredProjectRepository?: Repository<StarredProject>,
   ) {}
 
   /**
@@ -278,25 +283,19 @@ export class ProjectsService {
       });
       const savedWorkflow = await queryRunner.manager.save(Workflow, defaultWf);
 
-      // 4.4. Tạo 6 bản ghi WorkflowTransition chuyển đổi hai chiều linh hoạt giữa 3 trạng thái mặc định
-      const sTodo =
-        savedStatuses.find((s) => s.category === StatusCategory.TODO) || savedStatuses[0];
-      const sInProgress =
-        savedStatuses.find((s) => s.category === StatusCategory.IN_PROGRESS) ||
-        (savedStatuses.length > 1 ? savedStatuses[1] : savedStatuses[0]);
-      const sDone =
-        savedStatuses.find((s) => s.category === StatusCategory.DONE) ||
-        savedStatuses[savedStatuses.length - 1];
-
-      if (sTodo && sInProgress && sDone && sTodo.id !== sInProgress.id && sInProgress.id !== sDone.id) {
-        const transitionsToCreate = [
-          { fromStatusId: sTodo.id, toStatusId: sInProgress.id },
-          { fromStatusId: sInProgress.id, toStatusId: sTodo.id },
-          { fromStatusId: sInProgress.id, toStatusId: sDone.id },
-          { fromStatusId: sDone.id, toStatusId: sInProgress.id },
-          { fromStatusId: sTodo.id, toStatusId: sDone.id },
-          { fromStatusId: sDone.id, toStatusId: sTodo.id },
-        ];
+      // 4.4. Tạo các bản ghi WorkflowTransition chuyển đổi hai chiều linh hoạt giữa toàn bộ trạng thái đã tạo
+      if (savedStatuses.length >= 2) {
+        const transitionsToCreate: Array<{ fromStatusId: string; toStatusId: string }> = [];
+        for (const fromStatus of savedStatuses) {
+          for (const toStatus of savedStatuses) {
+            if (fromStatus.id !== toStatus.id) {
+              transitionsToCreate.push({
+                fromStatusId: fromStatus.id,
+                toStatusId: toStatus.id,
+              });
+            }
+          }
+        }
 
         const transitionEntities = transitionsToCreate.map((t) =>
           queryRunner.manager.create(WorkflowTransition, {
@@ -1444,6 +1443,89 @@ export class ProjectsService {
     }
 
     await this.projectRepository.softRemove(project);
+  }
+
+  // ==========================================
+  // 17. ĐÁNH DẤU SAO DỰ ÁN (STARRED PROJECTS)
+  // ==========================================
+  async getStarredProjects(userId: string) {
+    if (!this.starredProjectRepository) return [];
+
+    const [starredRows, memberships] = await Promise.all([
+      this.starredProjectRepository.find({
+        where: { userId },
+        relations: {
+          project: {
+            workspace: true,
+          },
+        },
+        order: { createdAt: 'DESC' },
+      }),
+      this.workspaceMemberRepository.find({
+        where: { user_id: userId },
+      }),
+    ]);
+
+    const allowedWorkspaceIds = Array.isArray(memberships)
+      ? new Set(memberships.map((m) => m.workspace_id))
+      : null;
+
+    return starredRows
+      .filter((sp) => {
+        if (!sp.project || sp.project.deleted_at || !sp.project.workspace) {
+          return false;
+        }
+        if (allowedWorkspaceIds && !allowedWorkspaceIds.has(sp.project.workspace_id)) {
+          return false;
+        }
+        return true;
+      })
+      .map((sp) => ({
+        id: sp.project.id,
+        key: sp.project.key,
+        name: sp.project.name,
+        color: sp.project.color,
+        workspaceSlug: sp.project.workspace.slug,
+        workspaceName: sp.project.workspace.name,
+        starredAt: sp.createdAt,
+      }));
+  }
+
+  async toggleStarProject(
+    userId: string,
+    identifier: string,
+  ): Promise<{ projectId: string; starred: boolean }> {
+    const project = await this.findProjectEntity(identifier);
+    if (!project) {
+      throw new NotFoundException('Dự án không tồn tại hoặc đã bị xóa!');
+    }
+
+    const member = await this.workspaceMemberRepository.findOne({
+      where: { workspace_id: project.workspace_id, user_id: userId },
+    });
+    if (!member) {
+      throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
+    }
+
+    if (!this.starredProjectRepository) {
+      throw new BadRequestException('Chưa khởi tạo kho lưu trữ dự án đánh dấu sao!');
+    }
+
+    const existing = await this.starredProjectRepository.findOne({
+      where: { userId, projectId: project.id },
+    });
+
+    if (existing) {
+      await this.starredProjectRepository.remove(existing);
+      return { projectId: project.id, starred: false };
+    }
+
+    const record = this.starredProjectRepository.create({
+      userId,
+      projectId: project.id,
+    });
+    await this.starredProjectRepository.save(record);
+    return { projectId: project.id, starred: true };
   }
 
   private mapToResponse(project: Project): ProjectResponseDto {

@@ -70,6 +70,14 @@ export class ProjectsController {
   }
 
   /**
+   * GET /api/v1/projects/starred - Danh sách dự án đã đánh dấu sao của người dùng hiện tại
+   */
+  @Get('starred')
+  async getStarredProjects(@CurrentUser('id') userId: string) {
+    return this.projectsService.getStarredProjects(userId);
+  }
+
+  /**
    * GET /api/v1/projects/:id - Lấy chi tiết dự án theo ID hoặc Key
    */
   @Get(':id')
@@ -79,6 +87,19 @@ export class ProjectsController {
     @Param('id') id: string,
   ) {
     return this.projectsService.findById(userId, id);
+  }
+
+  /**
+   * POST /api/v1/projects/:id/star - Bật/tắt đánh dấu sao dự án cho người dùng hiện tại
+   */
+  @Post(':id/star')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('PROJECT_VIEW_ONLY')
+  async toggleStarProject(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+  ) {
+    return this.projectsService.toggleStarProject(userId, id);
   }
 
   /**

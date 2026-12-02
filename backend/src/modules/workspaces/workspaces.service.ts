@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
@@ -34,6 +35,12 @@ export class WorkspacesService {
     private readonly userRepo: Repository<User>,
     @InjectRepository(Role)
     private readonly roleRepo: Repository<Role>,
+    @Optional()
+    @InjectRepository(Project)
+    private readonly projectRepo?: Repository<Project>,
+    @Optional()
+    @InjectRepository(Task)
+    private readonly taskRepo?: Repository<Task>,
   ) {}
 
   /**
@@ -137,6 +144,195 @@ export class WorkspacesService {
       createdAt: m.workspace.created_at,
       updatedAt: m.workspace.updated_at,
     }));
+  }
+
+  /**
+   * Tìm kiếm toàn cục trên TẤT CẢ Workspace mà user đang là thành viên
+   */
+  async searchAllForUser(userId: string, query: string) {
+    const q = (query || '').trim();
+    if (!q) {
+      return { projects: [], tasks: [], members: [] };
+    }
+
+    const memberships = await this.memberRepo.find({
+      where: { user_id: userId },
+      select: { workspace_id: true },
+    });
+    const wsIds = memberships.map((m) => m.workspace_id);
+    if (wsIds.length === 0) {
+      return { projects: [], tasks: [], members: [] };
+    }
+
+    const escaped = q.replace(/[%_\\]/g, '\\$&');
+    const likePattern = `%${escaped}%`;
+
+    const [projects, tasks, members] = await Promise.all([
+      this.projectRepo && typeof this.projectRepo.createQueryBuilder === 'function'
+        ? this.projectRepo
+            .createQueryBuilder('project')
+            .leftJoinAndSelect('project.workspace', 'workspace')
+            .where('project.workspace_id IN (:...wsIds)', { wsIds })
+            .andWhere('(project.name ILIKE :q OR project.key ILIKE :q)', { q: likePattern })
+            .orderBy('project.updated_at', 'DESC')
+            .take(5)
+            .getMany()
+        : Promise.resolve([]),
+      this.taskRepo && typeof this.taskRepo.createQueryBuilder === 'function'
+        ? this.taskRepo
+            .createQueryBuilder('task')
+            .innerJoinAndSelect('task.project', 'project')
+            .leftJoinAndSelect('project.workspace', 'workspace')
+            .leftJoinAndSelect('task.status', 'status')
+            .leftJoinAndSelect('task.type', 'type')
+            .where('project.workspace_id IN (:...wsIds)', { wsIds })
+            .andWhere('(task.title ILIKE :q OR task.task_key ILIKE :q)', { q: likePattern })
+            .orderBy('task.updated_at', 'DESC')
+            .take(6)
+            .getMany()
+        : Promise.resolve([]),
+      typeof this.memberRepo.createQueryBuilder === 'function'
+        ? this.memberRepo
+            .createQueryBuilder('wm')
+            .innerJoinAndSelect('wm.user', 'user')
+            .leftJoinAndSelect('wm.workspace', 'workspace')
+            .where('wm.workspace_id IN (:...wsIds)', { wsIds })
+            .andWhere('(user.full_name ILIKE :q OR user.email ILIKE :q)', { q: likePattern })
+            .take(10)
+            .getMany()
+        : Promise.resolve([]),
+    ]);
+
+    const seenUserIds = new Set<string>();
+    const uniqueMembers = members.filter((m) => {
+      if (seenUserIds.has(m.user_id)) return false;
+      seenUserIds.add(m.user_id);
+      return true;
+    }).slice(0, 5);
+
+    return {
+      projects: projects.map((p) => ({
+        id: p.id,
+        key: p.key,
+        name: p.name,
+        color: p.color,
+        workspaceSlug: p.workspace?.slug || '',
+        workspaceName: p.workspace?.name || '',
+      })),
+      tasks: tasks.map((t) => ({
+        id: t.id,
+        taskKey: t.task_key,
+        title: t.title,
+        projectKey: t.project?.key || '',
+        projectName: t.project?.name || '',
+        workspaceSlug: t.project?.workspace?.slug || '',
+        workspaceName: t.project?.workspace?.name || '',
+        status: t.status
+          ? { name: t.status.name, category: t.status.category, color: t.status.color }
+          : null,
+        type: t.type
+          ? { name: t.type.name, icon: t.type.icon, color: t.type.color }
+          : null,
+      })),
+      members: uniqueMembers.map((m) => ({
+        userId: m.user_id,
+        fullName: m.user?.full_name || '',
+        email: m.user?.email || '',
+        avatarUrl: m.user?.avatar_url || null,
+        role: m.role,
+        workspaceSlug: m.workspace?.slug || '',
+        workspaceName: m.workspace?.name || '',
+      })),
+    };
+  }
+
+  /**
+   * Tìm kiếm toàn cục (Dự án, Công việc, Thành viên) trong phạm vi một Workspace
+   */
+  async searchInWorkspace(userId: string, slug: string, query: string) {
+    const workspace = await this.workspaceRepo.findOne({
+      where: { slug: slug.toLowerCase().trim() },
+    });
+    if (!workspace) {
+      throw new NotFoundException(`Không tìm thấy không gian làm việc với slug "${slug}"`);
+    }
+
+    const membership = await this.memberRepo.findOne({
+      where: { workspace_id: workspace.id, user_id: userId },
+    });
+    if (!membership) {
+      throw new ForbiddenException('Bạn không có quyền tìm kiếm trong không gian làm việc này');
+    }
+
+    const q = (query || '').trim();
+    if (!q) {
+      return { projects: [], tasks: [], members: [] };
+    }
+
+    const escaped = q.replace(/[%_\\]/g, '\\$&');
+    const likePattern = `%${escaped}%`;
+
+    const [projects, tasks, members] = await Promise.all([
+      this.projectRepo && typeof this.projectRepo.createQueryBuilder === 'function'
+        ? this.projectRepo
+            .createQueryBuilder('project')
+            .where('project.workspace_id = :wsId', { wsId: workspace.id })
+            .andWhere('(project.name ILIKE :q OR project.key ILIKE :q)', { q: likePattern })
+            .orderBy('project.updated_at', 'DESC')
+            .take(5)
+            .getMany()
+        : Promise.resolve([]),
+      this.taskRepo && typeof this.taskRepo.createQueryBuilder === 'function'
+        ? this.taskRepo
+            .createQueryBuilder('task')
+            .innerJoinAndSelect('task.project', 'project')
+            .leftJoinAndSelect('task.status', 'status')
+            .leftJoinAndSelect('task.type', 'type')
+            .where('project.workspace_id = :wsId', { wsId: workspace.id })
+            .andWhere('(task.title ILIKE :q OR task.task_key ILIKE :q)', { q: likePattern })
+            .orderBy('task.updated_at', 'DESC')
+            .take(5)
+            .getMany()
+        : Promise.resolve([]),
+      typeof this.memberRepo.createQueryBuilder === 'function'
+        ? this.memberRepo
+            .createQueryBuilder('wm')
+            .innerJoinAndSelect('wm.user', 'user')
+            .where('wm.workspace_id = :wsId', { wsId: workspace.id })
+            .andWhere('(user.full_name ILIKE :q OR user.email ILIKE :q)', { q: likePattern })
+            .take(5)
+            .getMany()
+        : Promise.resolve([]),
+    ]);
+
+    return {
+      projects: projects.map((p) => ({
+        id: p.id,
+        key: p.key,
+        name: p.name,
+        color: p.color,
+      })),
+      tasks: tasks.map((t) => ({
+        id: t.id,
+        taskKey: t.task_key,
+        title: t.title,
+        projectKey: t.project?.key || '',
+        projectName: t.project?.name || '',
+        status: t.status
+          ? { name: t.status.name, category: t.status.category, color: t.status.color }
+          : null,
+        type: t.type
+          ? { name: t.type.name, icon: t.type.icon, color: t.type.color }
+          : null,
+      })),
+      members: members.map((m) => ({
+        userId: m.user_id,
+        fullName: m.user?.full_name || '',
+        email: m.user?.email || '',
+        avatarUrl: m.user?.avatar_url || null,
+        role: m.role,
+      })),
+    };
   }
 
   /**

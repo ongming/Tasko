@@ -63,3 +63,48 @@ export interface WorkspaceResponse {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface WorkspaceSearchProjectItem {
+  id: string;
+  key: string;
+  name: string;
+  color: string;
+  workspaceSlug?: string;
+  workspaceName?: string;
+}
+
+export interface WorkspaceSearchTaskItem {
+  id: string;
+  taskKey: string;
+  title: string;
+  projectKey: string;
+  projectName: string;
+  workspaceSlug?: string;
+  workspaceName?: string;
+  status: {
+    name: string;
+    category: 'TODO' | 'IN_PROGRESS' | 'DONE' | string;
+    color: string;
+  } | null;
+  type: {
+    name: string;
+    icon: string;
+    color: string;
+  } | null;
+}
+
+export interface WorkspaceSearchMemberItem {
+  userId: string;
+  fullName: string;
+  email: string;
+  avatarUrl: string | null;
+  role: WorkspaceRole;
+  workspaceSlug?: string;
+  workspaceName?: string;
+}
+
+export interface WorkspaceSearchResult {
+  projects: WorkspaceSearchProjectItem[];
+  tasks: WorkspaceSearchTaskItem[];
+  members: WorkspaceSearchMemberItem[];
+}

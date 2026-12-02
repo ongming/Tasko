@@ -376,11 +376,17 @@ export function useCreateProject() {
   // Đặt lại cấu hình mặc định (Reset)
   const resetConfiguration = useCallback(() => {
     const currentTemplate = selectedTemplate || PROJECT_TEMPLATES[0]!
-    const initialWorkflow: WorkflowStage[] = currentTemplate.workflow.map((label, idx) => ({
-      id: `wf-${idx}-${Date.now()}`,
-      label,
-      color: idx === 0 ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-blue-50 text-blue-700 border-blue-200',
-    }))
+    const initialWorkflow: WorkflowStage[] = currentTemplate.workflow.map((label, idx) => {
+      let category: 'TODO' | 'IN_PROGRESS' | 'DONE' = 'IN_PROGRESS'
+      if (idx === 0) category = 'TODO'
+      else if (idx === currentTemplate.workflow.length - 1) category = 'DONE'
+      return {
+        id: `wf-${idx}-${Date.now()}`,
+        label,
+        category,
+        color: category === 'TODO' ? '#94a3b8' : category === 'DONE' ? '#10b981' : '#4f46e5',
+      }
+    })
     setWorkflow(initialWorkflow)
 
     const initialWorkTypes: CustomWorkType[] = currentTemplate.workTypes.map((label, idx) => ({

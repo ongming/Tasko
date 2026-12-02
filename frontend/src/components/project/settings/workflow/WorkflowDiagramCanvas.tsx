@@ -103,12 +103,14 @@ export const WorkflowDiagramCanvas: React.FC<WorkflowDiagramCanvasProps> = ({
     return { incoming, outgoing }
   }, [statuses, draftMap])
 
+  const hasAnyTransition = Object.keys(draftMap).length > 0
+
   const orphanCount = useMemo(() => {
-    if (statuses.length <= 1) return 0
+    if (!hasAnyTransition || statuses.length <= 1) return 0
     return statuses.filter(
       (s) => (connectionStats.incoming[s.id] || 0) === 0 && (connectionStats.outgoing[s.id] || 0) === 0,
     ).length
-  }, [statuses, connectionStats])
+  }, [hasAnyTransition, statuses, connectionStats])
 
   const initialStatusId = useMemo(() => {
     const explicitDefault = statuses.find((s) => s.is_default)
@@ -134,7 +136,7 @@ export const WorkflowDiagramCanvas: React.FC<WorkflowDiagramCanvasProps> = ({
           data: {
             status: st,
             isInitial: st.id === initialStatusId,
-            isOrphan: statuses.length > 1 && inCount === 0 && outCount === 0,
+            isOrphan: hasAnyTransition && statuses.length > 1 && inCount === 0 && outCount === 0,
             incomingCount: inCount,
             outgoingCount: outCount,
           },
@@ -148,6 +150,7 @@ export const WorkflowDiagramCanvas: React.FC<WorkflowDiagramCanvasProps> = ({
     fallbackPositions,
     connectionStats,
     initialStatusId,
+    hasAnyTransition,
     setNodes,
   ])
 
@@ -261,12 +264,16 @@ export const WorkflowDiagramCanvas: React.FC<WorkflowDiagramCanvasProps> = ({
           <span>
             Kéo từ <strong className="text-indigo-600">chấm tròn</strong> cạnh cột này sang cột khác để nối mũi tên • Nhấn vào mũi tên để đặt tên hoặc xóa.
           </span>
-          {orphanCount > 0 && (
+          {!hasAnyTransition && statuses.length > 1 ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+              <span>Chưa giới hạn luồng (tự do mặc định)</span>
+            </span>
+          ) : orphanCount > 0 ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
               <AlertTriangle className="w-3 h-3 text-amber-500" />
               <span>{orphanCount} cột chưa có luồng</span>
             </span>
-          )}
+          ) : null}
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">

@@ -25,6 +25,8 @@ describe('WorkspacesService - Unit Tests', () => {
   let memberRepo: Partial<Repository<WorkspaceMember>>;
   let userRepo: Partial<Repository<User>>;
   let roleRepo: Partial<Repository<Role>>;
+  let projectRepo: any;
+  let taskRepo: any;
   let queryRunnerMock: any;
   let transactionManagerMock: any;
   let dataSourceMock: Partial<DataSource>;
@@ -70,6 +72,26 @@ describe('WorkspacesService - Unit Tests', () => {
       findOne: vi.fn(),
     };
 
+    const emptyQb = {
+      where: vi.fn().mockReturnThis(),
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      leftJoinAndSelect: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      take: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([]),
+    };
+
+    projectRepo = {
+      createQueryBuilder: vi.fn().mockReturnValue({ ...emptyQb }),
+    };
+
+    taskRepo = {
+      createQueryBuilder: vi.fn().mockReturnValue({ ...emptyQb }),
+    };
+
+    memberRepo.createQueryBuilder = vi.fn().mockReturnValue({ ...emptyQb });
+
     transactionManagerMock = {
       find: vi.fn().mockResolvedValue([]),
       delete: vi.fn().mockResolvedValue({ affected: 1 }),
@@ -98,6 +120,14 @@ describe('WorkspacesService - Unit Tests', () => {
         {
           provide: getRepositoryToken(Role),
           useValue: roleRepo,
+        },
+        {
+          provide: getRepositoryToken(Project),
+          useValue: projectRepo,
+        },
+        {
+          provide: getRepositoryToken(Task),
+          useValue: taskRepo,
         },
         {
           provide: DataSource,
@@ -563,6 +593,136 @@ describe('WorkspacesService - Unit Tests', () => {
         'Chỉ chủ sở hữu Workspace mới có quyền xóa không gian làm việc này',
       );
       expect(dataSourceMock.transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('searchInWorkspace() - Tìm kiếm toàn cục', () => {
+    it('trả về danh sách dự án, công việc và thành viên khớp từ khóa', async () => {
+      vi.mocked(workspaceRepo.findOne!).mockResolvedValue({
+        id: 'ws-1',
+        slug: 'hay-lam-nha',
+      } as Workspace);
+      vi.mocked(memberRepo.findOne!).mockResolvedValue({
+        workspace_id: 'ws-1',
+        user_id: 'user-1',
+      } as WorkspaceMember);
+
+      projectRepo.createQueryBuilder.mockReturnValue({
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        take: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          { id: 'p1', key: 'DADDK', name: 'Dự án Đa dụng', color: 'bg-indigo-600' },
+        ]),
+      });
+
+      taskRepo.createQueryBuilder.mockReturnValue({
+        innerJoinAndSelect: vi.fn().mockReturnThis(),
+        leftJoinAndSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        take: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          {
+            id: 't1',
+            task_key: 'DADDK-1',
+            title: 'Làm tìm kiếm toàn cục',
+            project: { key: 'DADDK', name: 'Dự án Đa dụng' },
+            status: { name: 'Đang làm', category: 'IN_PROGRESS', color: '#4f46e5' },
+            type: { name: 'Task', icon: 'CheckSquare', color: '#3b82f6' },
+          },
+        ]),
+      });
+
+      (memberRepo.createQueryBuilder as any).mockReturnValue({
+        innerJoinAndSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        take: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          {
+            user_id: 'user-1',
+            role: WorkspaceRole.OWNER,
+            user: { full_name: 'Nguyễn Minh', email: 'minh@example.com', avatar_url: null },
+          },
+        ]),
+      });
+
+      const res = await service.searchInWorkspace('user-1', 'hay-lam-nha', 'DADDK');
+      expect(res.projects).toHaveLength(1);
+      expect(res.tasks).toHaveLength(1);
+      expect(res.tasks[0].taskKey).toBe('DADDK-1');
+      expect(res.members).toHaveLength(1);
+    });
+
+    it('trả về rỗng nếu từ khóa trống và ném ForbiddenException nếu không thuộc Workspace', async () => {
+      vi.mocked(workspaceRepo.findOne!).mockResolvedValue({
+        id: 'ws-1',
+        slug: 'hay-lam-nha',
+      } as Workspace);
+      vi.mocked(memberRepo.findOne!).mockResolvedValueOnce({
+        workspace_id: 'ws-1',
+        user_id: 'user-1',
+      } as WorkspaceMember);
+
+      const emptyRes = await service.searchInWorkspace('user-1', 'hay-lam-nha', '   ');
+      expect(emptyRes).toEqual({ projects: [], tasks: [], members: [] });
+
+      vi.mocked(memberRepo.findOne!).mockResolvedValueOnce(null);
+      await expect(
+        service.searchInWorkspace('stranger', 'hay-lam-nha', 'test'),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('searchAllForUser() - Tìm kiếm trên mọi Workspace của user', () => {
+    it('trả về kết quả kèm workspaceSlug trên toàn bộ Workspace mà user tham gia', async () => {
+      vi.mocked(memberRepo.find!).mockResolvedValue([
+        { workspace_id: 'ws-1' } as WorkspaceMember,
+        { workspace_id: 'ws-2' } as WorkspaceMember,
+      ]);
+
+      projectRepo.createQueryBuilder.mockReturnValue({
+        leftJoinAndSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        take: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          {
+            id: 'p2',
+            key: 'MKT',
+            name: 'Marketing',
+            color: 'bg-rose-600',
+            workspace: { slug: 'ws-two', name: 'Workspace 2' },
+          },
+        ]),
+      });
+
+      taskRepo.createQueryBuilder.mockReturnValue({
+        innerJoinAndSelect: vi.fn().mockReturnThis(),
+        leftJoinAndSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        take: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([]),
+      });
+
+      (memberRepo.createQueryBuilder as any).mockReturnValue({
+        innerJoinAndSelect: vi.fn().mockReturnThis(),
+        leftJoinAndSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        take: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([]),
+      });
+
+      const res = await service.searchAllForUser('user-1', 'MKT');
+      expect(res.projects).toHaveLength(1);
+      expect(res.projects[0].workspaceSlug).toBe('ws-two');
     });
   });
 });

@@ -9,6 +9,7 @@ import { WorkflowTransition } from './entities/workflow-transition.entity.js';
 import { CustomField } from './entities/custom-field.entity.js';
 import { Label } from './entities/label.entity.js';
 import { TaskLabel } from './entities/task-label.entity.js';
+import { StarredProject } from './entities/starred-project.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
 import { Workspace } from '../workspaces/entities/workspace.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
@@ -29,6 +30,7 @@ import { ProjectsService } from './projects.service.js';
       CustomField,
       Label,
       TaskLabel,
+      StarredProject,
       Task,
       Workspace,
       WorkspaceMember,

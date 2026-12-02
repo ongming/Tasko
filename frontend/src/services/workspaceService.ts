@@ -2,6 +2,7 @@ import { api } from '@/lib/api'
 import type {
   CreateWorkspacePayload,
   WorkspaceResponse,
+  WorkspaceSearchResult,
 } from '@/types/workspace'
 import type { WorkspaceMemberItem } from '@/types/member'
 
@@ -23,6 +24,22 @@ export const workspaceService = {
    */
   getBySlug: (slug: string) =>
     api.get<WorkspaceResponse>(`/workspaces/${encodeURIComponent(slug)}`),
+
+  /**
+   * Tìm kiếm toàn cục trên tất cả Workspace mà người dùng tham gia
+   */
+  searchGlobal: (q: string) =>
+    api.get<WorkspaceSearchResult>(
+      `/workspaces/search?q=${encodeURIComponent(q)}`
+    ),
+
+  /**
+   * Tìm kiếm toàn cục theo Workspace (dự án, công việc, thành viên)
+   */
+  search: (slug: string, q: string) =>
+    api.get<WorkspaceSearchResult>(
+      `/workspaces/${encodeURIComponent(slug)}/search?q=${encodeURIComponent(q)}`
+    ),
 
   /**
    * Lấy danh sách thành viên của workspace
