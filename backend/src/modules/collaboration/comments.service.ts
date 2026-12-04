@@ -16,6 +16,7 @@ import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
 import { CreateTaskCommentDto, UpdateTaskCommentDto } from './dto/task-comment.dto.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 
 export interface TaskCommentAuthorResponse {
   id: string;
@@ -50,6 +51,8 @@ export class CommentsService {
     private readonly workspaceMemberRepository: Repository<WorkspaceMember>,
     @Optional()
     private readonly notificationsService?: NotificationsService,
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -217,7 +220,14 @@ export class CommentsService {
       }
     }
 
-    return this.formatComment(withAuthor ?? saved);
+    const formatted = this.formatComment(withAuthor ?? saved);
+    this.realtimeGateway?.emitToProject(project.id, 'comment:updated', {
+      taskId: task.id,
+      commentId: formatted.id,
+      action: 'created',
+      actorId: userId,
+    });
+    return formatted;
   }
 
   async update(
@@ -251,7 +261,14 @@ export class CommentsService {
     comment.is_edited = true;
 
     const updated = await this.commentRepository.save(comment);
-    return this.formatComment(updated);
+    const formatted = this.formatComment(updated);
+    this.realtimeGateway?.emitToProject(task.project_id, 'comment:updated', {
+      taskId: task.id,
+      commentId: formatted.id,
+      action: 'updated',
+      actorId: userId,
+    });
+    return formatted;
   }
 
   async remove(
@@ -278,6 +295,12 @@ export class CommentsService {
     }
 
     await this.commentRepository.softRemove(comment);
+    this.realtimeGateway?.emitToProject(project.id, 'comment:updated', {
+      taskId: task.id,
+      commentId: comment.id,
+      action: 'deleted',
+      actorId: userId,
+    });
     return { deleted: true, id: comment.id };
   }
 }

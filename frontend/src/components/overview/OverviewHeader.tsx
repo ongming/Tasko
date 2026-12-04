@@ -33,12 +33,14 @@ export const OverviewHeader: React.FC<OverviewHeaderProps> = ({
   return (
     <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-          {getGreeting()}, {user?.full_name || 'bạn'}!
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          {getGreeting()}, {user?.full_name || 'bạn'}
         </h1>
-        <p className="text-sm text-slate-500 flex items-center gap-1.5 flex-wrap capitalize">
-          <Calendar className="w-4 h-4 text-indigo-600 shrink-0" />
-          <span>{currentDateStr} • Tổng quan hoạt động trong Không gian làm việc.</span>
+        <p className="text-xs sm:text-sm text-slate-500 flex items-center gap-1.5 flex-wrap">
+          <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="capitalize">{currentDateStr}</span>
+          <span>·</span>
+          <span>Tổng quan công việc và dự án trong Không gian làm việc.</span>
         </p>
       </div>
 

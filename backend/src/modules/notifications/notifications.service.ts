@@ -11,6 +11,7 @@ import {
 import { Task } from '../tasks/entities/task.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
 import { MailService } from '../mail/mail.service.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -34,6 +35,8 @@ export class NotificationsService {
     private readonly mailService?: MailService,
     @Optional()
     private readonly configService?: ConfigService,
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
 
   async getNotifications(userId: string, unreadOnly = false) {
@@ -65,7 +68,11 @@ export class NotificationsService {
       data: input.data ?? null,
       isRead: false,
     });
-    return this.notificationRepository.save(entity);
+    const saved = await this.notificationRepository.save(entity);
+    this.realtimeGateway?.emitToUser(input.userId, 'notification:new', {
+      notification: saved,
+    });
+    return saved;
   }
 
   async markAsRead(userId: string, id: string): Promise<Notification> {

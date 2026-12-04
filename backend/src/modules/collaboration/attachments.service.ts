@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -15,6 +16,7 @@ import { Project } from '../projects/entities/project.entity.js';
 import { ProjectMember, ProjectRole } from '../projects/entities/project-member.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
 import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import {
   CLOUDINARY_SERVICE,
   type CloudinaryResourceType,
@@ -120,6 +122,8 @@ export class AttachmentsService {
     private readonly workspaceMemberRepository: Repository<WorkspaceMember>,
     @Inject(CLOUDINARY_SERVICE)
     private readonly cloudinaryService: ICloudinaryService,
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -283,7 +287,7 @@ export class AttachmentsService {
     file: Express.Multer.File,
   ): Promise<TaskAttachmentResponse> {
     const normalizedFileName = this.validateFile(file);
-    const { task } = await this.resolveTaskInProject(projectIdOrKey, taskId);
+    const { project, task } = await this.resolveTaskInProject(projectIdOrKey, taskId);
 
     const uploaded = await this.cloudinaryService.uploadFile(
       file,
@@ -308,7 +312,14 @@ export class AttachmentsService {
         relations: { user: true },
       });
 
-      return this.formatAttachment(withUploader ?? saved);
+      const formatted = this.formatAttachment(withUploader ?? saved);
+      this.realtimeGateway?.emitToProject(project.id, 'attachment:updated', {
+        taskId: task.id,
+        attachmentId: formatted.id,
+        action: 'uploaded',
+        actorId: userId,
+      });
+      return formatted;
     } catch (dbError) {
       try {
         await this.cloudinaryService.deleteFile(
@@ -355,6 +366,13 @@ export class AttachmentsService {
     if (publicId) {
       await this.cloudinaryService.deleteFile(publicId, resourceType);
     }
+
+    this.realtimeGateway?.emitToProject(project.id, 'attachment:updated', {
+      taskId: task.id,
+      attachmentId,
+      action: 'deleted',
+      actorId: userId,
+    });
 
     return { deleted: true, id: attachmentId };
   }

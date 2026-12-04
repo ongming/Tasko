@@ -31,17 +31,15 @@ export const WeeklyVelocityChart: React.FC<WeeklyVelocityChartProps> = ({ veloci
       </div>
 
       {velocity.length === 0 ? (
-        <div className="w-full bg-slate-50/80 rounded-lg p-6 border border-slate-100 flex flex-col items-center justify-center text-center">
-          <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-            <BarChart3 className="w-5 h-5" />
-          </div>
-          <p className="text-xs font-semibold text-slate-700">Chưa có dữ liệu vận tốc</p>
+        <div className="w-full py-6 px-4 border-t border-slate-100 flex flex-col items-center justify-center text-center">
+          <BarChart3 className="w-6 h-6 text-slate-300 mb-1.5" />
+          <p className="text-xs font-semibold text-slate-700">Chưa có dữ liệu năng suất</p>
           <p className="text-[11px] text-slate-400 mt-0.5 max-w-xs">
-            Biểu đồ sẽ tự động xuất hiện khi bạn bắt đầu hoàn thành các công việc trong Sprint.
+            Biểu đồ hoàn thành 5 ngày gần nhất sẽ hiện khi có công việc được chuyển sang Hoàn thành.
           </p>
         </div>
       ) : (
-        <div className="w-full bg-slate-50/80 rounded-lg p-3 border border-slate-100">
+        <div className="w-full pt-2 border-t border-slate-100">
           <svg
             className="w-full h-28"
             fill="none"
@@ -86,7 +84,7 @@ export const WeeklyVelocityChart: React.FC<WeeklyVelocityChartProps> = ({ veloci
                     y={yPos}
                   />
                   <text
-                    className="text-[10px] font-medium font-sans"
+                    className="text-[10px] font-medium font-sans tabular-nums"
                     fill={v.isPeak ? '#4f46e5' : '#475569'}
                     textAnchor="middle"
                     x={xPos + 12}
@@ -108,9 +106,9 @@ export const WeeklyVelocityChart: React.FC<WeeklyVelocityChartProps> = ({ veloci
             })}
           </svg>
 
-          <div className="flex justify-between items-center mt-1 text-slate-500 text-xs">
-            <span>* Đang diễn ra</span>
-            <span className="font-semibold text-indigo-600">Theo dõi tiến độ</span>
+          <div className="flex justify-between items-center mt-1 text-slate-400 text-[11px]">
+            <span>* Hôm nay</span>
+            <span className="tabular-nums">5 ngày gần nhất</span>
           </div>
         </div>
       )}

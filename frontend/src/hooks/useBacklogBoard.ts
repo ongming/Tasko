@@ -8,6 +8,7 @@ import type { ProjectMember } from '@/types/member'
 import type { Project } from '@/types/workspace'
 import type { ProjectLabel, ProjectWorkType } from '@/types/projectConfig'
 import { useDragAndDrop } from '@/hooks/useDragAndDrop'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import { resolveDropPosition } from '@/utils/dragPosition'
 
 /**
@@ -86,6 +87,15 @@ export function useBacklogBoard(projectParam: string) {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  useProjectRealtime(project?.id || projectParam, {
+    onTaskChange: () => {
+      loadData()
+    },
+    onSprintChange: () => {
+      loadData()
+    },
+  })
 
   const filterTask = useCallback(
     (task: TaskItem) => {

@@ -8,6 +8,7 @@ import type { Project } from '@/types/workspace'
 import type { ProjectMember } from '@/types/member'
 import type { ProjectLabel, ProjectWorkType } from '@/types/projectConfig'
 import { useDragAndDrop } from '@/hooks/useDragAndDrop'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import { resolveDropPosition } from '@/utils/dragPosition'
 import { isScrumProject } from '@/utils/projectMethod'
 
@@ -137,6 +138,15 @@ export function useKanbanBoard(projectParam: string) {
   useEffect(() => {
     loadInitialData()
   }, [loadInitialData])
+
+  useProjectRealtime(project?.id || projectParam, {
+    onTaskChange: () => {
+      loadTasksForBoard()
+    },
+    onSprintChange: () => {
+      loadInitialData()
+    },
+  })
 
   // 2. Tải tasks cho bảng
   const loadTasksForBoard = useCallback(async () => {

@@ -96,20 +96,20 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
       </div>
 
       {/* Tasks List */}
-      <div className="divide-y divide-slate-100 min-h-[220px]">
+      <div className="divide-y divide-slate-100 max-h-[360px] overflow-y-auto">
         {tasks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-400">
-            <CheckCircle2 className="w-10 h-10 text-slate-300 mb-2" />
-            <p className="text-sm font-medium text-slate-600">Không có công việc nào trong mục này</p>
-            <p className="text-xs text-slate-400 mt-0.5">Tất cả mục tiêu đã được giải quyết hoặc chưa được chỉ định.</p>
+          <div className="flex flex-col items-center justify-center py-8 px-6 text-center text-slate-400">
+            <CheckCircle2 className="w-8 h-8 text-slate-300 mb-2" />
+            <p className="text-xs font-semibold text-slate-600">Không có công việc nào trong mục này</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Tất cả mục tiêu đã được giải quyết hoặc chưa được chỉ định.</p>
           </div>
         ) : (
           tasks.map((task) => (
             <div
               key={task.id}
-              className="group px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+              className="group px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
             >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <input
                   type="checkbox"
                   checked={task.completed}
@@ -117,7 +117,7 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
                   className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 accent-indigo-600 cursor-pointer shrink-0"
                   aria-label={`Hoàn thành ${task.title}`}
                 />
-                <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium shrink-0">
+                <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium shrink-0">
                   {task.key}
                 </span>
                 <Link
@@ -131,17 +131,17 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <span className="hidden sm:inline-block text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium border border-indigo-100/60">
+                <span className="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium max-w-[120px] truncate">
                   {task.project}
                 </span>
 
                 {task.priority === 'high' && (
-                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-700 font-semibold border border-red-200/60">
+                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold border border-rose-200/70">
                     Cao
                   </span>
                 )}
                 {task.priority === 'medium' && (
-                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold border border-amber-200/60">
+                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold border border-amber-200/70">
                     Vừa
                   </span>
                 )}
@@ -151,16 +151,9 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
                   </span>
                 )}
 
-                <span className="text-xs text-slate-500 flex items-center gap-1 font-medium">
+                <span className="text-xs text-slate-500 flex items-center gap-1 font-medium tabular-nums whitespace-nowrap">
                   <Clock className="w-3.5 h-3.5 text-slate-400" /> {task.dueTime}
                 </span>
-
-                <div
-                  className={`w-6 h-6 rounded-full ${task.assignee.bg} text-white text-[10px] flex items-center justify-center font-semibold shrink-0`}
-                  title={task.assignee.name}
-                >
-                  {task.assignee.initials}
-                </div>
               </div>
             </div>
           ))

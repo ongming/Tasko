@@ -95,7 +95,7 @@ describe('ControlBoardView - Component Tests', () => {
     await waitFor(() => {
       expect(screen.getByText(/Control Board: Tasko Scrum/i)).toBeInTheDocument()
       expect(screen.getByText('Sửa lỗi đăng nhập')).toBeInTheDocument()
-      expect(screen.getByText('Alice')).toBeInTheDocument()
+      expect(screen.getAllByText('Alice').length).toBeGreaterThan(0)
       expect(screen.getByText(/Vận tốc các Sprint/i)).toBeInTheDocument()
       expect(screen.getAllByText('5 / 13 SP').length).toBeGreaterThan(0)
     })

@@ -23,6 +23,7 @@ import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
 import { CreateTaskDto, UpdateTaskDto, MoveTaskDto, TaskQueryDto } from './dto/task.dto.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 
 const STATUS_CATEGORY_ORDER: Record<StatusCategory, number> = {
   [StatusCategory.TODO]: 0,
@@ -64,6 +65,8 @@ export class TasksService {
     private readonly workspaceMemberRepository?: Repository<WorkspaceMember>,
     @Optional()
     private readonly notificationsService?: NotificationsService,
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -515,7 +518,12 @@ export class TasksService {
         .catch(() => undefined);
     }
 
-    return this.getTaskById(saved.id);
+    const created = await this.getTaskById(saved.id);
+    this.realtimeGateway?.emitToProject(project.id, 'task:created', {
+      task: created,
+      actorId: userId,
+    });
+    return created;
   }
 
   async getTaskById(taskId: string) {
@@ -825,6 +833,10 @@ export class TasksService {
     }
 
     const updated = await this.getTaskById(task.id);
+    this.realtimeGateway?.emitToProject(task.project_id, 'task:updated', {
+      task: updated,
+      actorId: userId,
+    });
     return workflowWarning ? { ...updated, workflowWarning } : updated;
   }
 
@@ -864,7 +876,12 @@ export class TasksService {
       if (dto.sprintId !== undefined) task.sprint_id = dto.sprintId;
       if (dto.position !== undefined) task.position = dto.position;
       await this.taskRepository.save(task);
-      return this.getTaskById(task.id);
+      const updated = await this.getTaskById(task.id);
+      this.realtimeGateway?.emitToProject(effectiveProjectId, 'task:moved', {
+        task: updated,
+        actorId: userId,
+      });
+      return updated;
     }
 
     // Trường hợp 2: Kéo chuyển sang cột khác
@@ -925,6 +942,10 @@ export class TasksService {
         .catch(() => undefined);
     }
     const updated = await this.getTaskById(task.id);
+    this.realtimeGateway?.emitToProject(task.project_id, 'task:updated', {
+      task: updated,
+      actorId: userId,
+    });
     return workflowWarning ? { ...updated, workflowWarning } : updated;
   }
 
@@ -1041,6 +1062,11 @@ export class TasksService {
         await this.taskRepository.remove(task);
       }
     }
+
+    this.realtimeGateway?.emitToProject(task.project_id, 'task:deleted', {
+      taskId: task.id,
+      actorId: userId,
+    });
 
     return { success: true };
   }

@@ -18,6 +18,7 @@ import { UsersModule } from './modules/users/users.module.js';
 import { AiDocumentModule } from './modules/ai-document/ai-document.module.js';
 import { CollaborationModule } from './modules/collaboration/collaboration.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { RealtimeModule } from './modules/realtime/realtime.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -75,6 +76,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
     // 12. Phân hệ Thông báo & Nhắc hạn định kỳ (Notifications)
     NotificationsModule,
+
+    // 13. Phân hệ Realtime WebSocket (Socket.IO)
+    RealtimeModule,
   ],
   controllers: [AppController],
   providers: [AppService],

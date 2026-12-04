@@ -19,6 +19,7 @@ import {
   validateAttachmentFile,
 } from '@/services/attachmentService'
 import { useAuthStore } from '@/stores/authStore'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import type { TaskAttachmentItem } from '@/types/collaboration'
 
 export interface TaskAttachmentsSectionProps {
@@ -71,6 +72,14 @@ export const TaskAttachmentsSection: React.FC<TaskAttachmentsSectionProps> = ({
   const [actionError, setActionError] = useState<string | null>(null)
 
   const queryKey = ['task-attachments', projectId, taskId] as const
+
+  useProjectRealtime(projectId, {
+    onAttachmentChange: (payload) => {
+      if (payload.taskId === taskId) {
+        queryClient.invalidateQueries({ queryKey })
+      }
+    },
+  })
 
   const {
     data: attachments = [],

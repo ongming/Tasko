@@ -23,7 +23,7 @@ const EMPTY_STATS: OverviewStats = {
   activeProjects: {
     count: 0,
     detail: 'Chưa có dự án',
-    methodLabel: 'Workspace',
+    methodLabel: '0 việc',
   },
   tasksToday: {
     count: 0,
@@ -31,10 +31,12 @@ const EMPTY_STATS: OverviewStats = {
     overdueCount: 0,
   },
   sprintProgress: {
-    sprintName: 'Sprint',
+    sprintName: 'công việc chung',
     percent: 0,
     currentPoints: 0,
     totalPoints: 0,
+    completedTasks: 0,
+    totalTasks: 0,
     daysLeft: null,
     hasActiveSprint: false,
   },
@@ -42,6 +44,14 @@ const EMPTY_STATS: OverviewStats = {
     count: 1,
     avatars: [],
   },
+}
+
+function formatWorkspaceRoleLabel(roleName?: string): string {
+  const upper = roleName?.toUpperCase()
+  if (upper === 'OWNER') return 'Chủ sở hữu'
+  if (upper === 'ADMIN') return 'Quản trị'
+  if (upper === 'VIEWER') return 'Chỉ xem'
+  return 'Thành viên'
 }
 
 const AVATAR_COLORS = [
@@ -137,7 +147,8 @@ export function useOverview() {
         return {
           id: m.userId || m.id,
           name,
-          role: m.role?.name || 'Thành viên',
+          email: m.user?.email,
+          role: formatWorkspaceRoleLabel(m.role?.name),
           initials: name.slice(0, 2).toUpperCase(),
           bg: AVATAR_COLORS[idx % AVATAR_COLORS.length],
         }
@@ -194,9 +205,10 @@ export function useOverview() {
             }
           }
 
-          const totalCount = projTasks.length
-          const doneCount = projTasks.filter((t) => t.status?.category === 'DONE').length
-          const bugsCount = projTasks.filter(
+          const executionTasks = projTasks.filter((t) => !t.type?.isModule)
+          const totalCount = executionTasks.length
+          const doneCount = executionTasks.filter((t) => t.status?.category === 'DONE').length
+          const bugsCount = executionTasks.filter(
             (t) =>
               t.status?.category !== 'DONE' &&
               t.type?.name?.toLowerCase().includes('bug'),
@@ -208,7 +220,7 @@ export function useOverview() {
           const slug = currentWorkspace.slug || 'workspace'
           const boardRoute = `/${slug}/${p.key || p.id}/${isScrum && !activeSprint ? 'backlog' : 'board'}`
 
-          projTasks.forEach((t) => {
+          executionTasks.forEach((t) => {
             if (t.status?.category === 'DONE') {
               allDoneTasksForVelocity.push({ updatedAt: t.updatedAt })
             }
@@ -249,7 +261,7 @@ export function useOverview() {
               title: t.title,
               project: p.name,
               projectId: p.id,
-              boardRoute,
+              boardRoute: `${boardRoute}?taskId=${encodeURIComponent(t.id)}`,
               doneStatusId: doneStatus?.id,
               todoStatusId: todoStatus?.id,
               priority: mapPriority(t.priority),
@@ -264,6 +276,17 @@ export function useOverview() {
             })
           })
 
+          const methodId =
+            p.settings?.method_id?.toLowerCase() || p.methodology?.toLowerCase() || 'kanban'
+          const statusTag =
+            methodId === 'scrumban' ? 'Scrumban' : isScrum ? 'Scrum' : 'Kanban'
+          const ownerMember = memberList.find((m) => m.userId === p.ownerId)
+          const leadName =
+            ownerMember?.user?.fullName ||
+            ownerMember?.user?.email ||
+            (p.ownerId === user?.id ? user?.full_name : undefined) ||
+            'Chủ dự án'
+
           return {
             id: p.id,
             code: p.key || 'PROJ',
@@ -271,18 +294,21 @@ export function useOverview() {
               ? activeSprint.name
               : isScrum
                 ? 'Chưa chạy Sprint'
-                : 'Kanban',
-            statusTag: isScrum ? (activeSprint ? 'Đang chạy Sprint' : 'Scrum') : 'Kanban',
-            statusColor: isScrum ? 'indigo' : 'emerald',
+                : totalCount > 0
+                  ? `${totalCount - doneCount} việc đang mở`
+                  : 'Chưa có công việc',
+            statusTag,
+            statusColor: methodId === 'scrumban' ? 'purple' : isScrum ? 'indigo' : 'emerald',
             title: p.name,
-            description: p.description || 'Dự án quản lý công việc và quy trình Agile',
+            description: p.description?.trim() || '',
             progress,
             tasksCount: totalCount,
+            doneCount,
             bugsCount,
             lead: {
-              name: user?.full_name || 'Project Lead',
-              initials: (user?.full_name || 'PL').slice(0, 2).toUpperCase(),
-              bg: p.color || 'bg-indigo-600',
+              name: leadName,
+              initials: leadName.slice(0, 2).toUpperCase(),
+              bg: p.color?.startsWith('#') ? 'bg-indigo-600' : p.color || 'bg-indigo-600',
             },
             boardRoute,
           }
@@ -329,10 +355,9 @@ export function useOverview() {
       } | null
 
       const allTasksCount = mappedProjects.reduce((s, p) => s + p.tasksCount, 0)
-      const avgProgress =
-        mappedProjects.length > 0
-          ? Math.round(mappedProjects.reduce((s, p) => s + p.progress, 0) / mappedProjects.length)
-          : 0
+      const allDoneCount = mappedProjects.reduce((s, p) => s + p.doneCount, 0)
+      const overallTaskPercent =
+        allTasksCount > 0 ? Math.round((allDoneCount / allTasksCount) * 100) : 0
 
       setStats({
         activeProjects: {
@@ -358,10 +383,12 @@ export function useOverview() {
               hasActiveSprint: true,
             }
           : {
-              sprintName: 'tiến độ chung',
-              percent: avgProgress,
+              sprintName: 'công việc chung',
+              percent: overallTaskPercent,
               currentPoints: 0,
               totalPoints: 0,
+              completedTasks: allDoneCount,
+              totalTasks: allTasksCount,
               daysLeft: null,
               hasActiveSprint: false,
             },

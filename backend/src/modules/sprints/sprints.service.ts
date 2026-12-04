@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -9,6 +10,7 @@ import { Sprint, SprintStatus } from './entities/sprint.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import {
   CreateSprintDto,
   UpdateSprintDto,
@@ -25,6 +27,8 @@ export class SprintsService {
     private readonly taskRepository: Repository<Task>,
     @InjectRepository(Project)
     private readonly projectRepository: Repository<Project>,
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -100,7 +104,13 @@ export class SprintsService {
       position: dto.position ?? (existingCount + 1) * 1000,
     });
 
-    return this.sprintRepository.save(sprint);
+    const saved = await this.sprintRepository.save(sprint);
+    this.realtimeGateway?.emitToProject(project.id, 'sprint:updated', {
+      sprintId: saved.id,
+      action: 'created',
+      actorId: userId,
+    });
+    return saved;
   }
 
   async updateSprint(userId: string, sprintId: string, dto: UpdateSprintDto) {
@@ -116,7 +126,13 @@ export class SprintsService {
     if (dto.status !== undefined) sprint.status = dto.status;
     if (dto.position !== undefined) sprint.position = dto.position;
 
-    return this.sprintRepository.save(sprint);
+    const saved = await this.sprintRepository.save(sprint);
+    this.realtimeGateway?.emitToProject(sprint.project_id, 'sprint:updated', {
+      sprintId: saved.id,
+      action: 'updated',
+      actorId: userId,
+    });
+    return saved;
   }
 
   async startSprint(userId: string, sprintId: string, dto: StartSprintDto) {
@@ -150,7 +166,13 @@ export class SprintsService {
     sprint.end_date = new Date(dto.endDate);
     sprint.status = SprintStatus.ACTIVE;
 
-    return this.sprintRepository.save(sprint);
+    const saved = await this.sprintRepository.save(sprint);
+    this.realtimeGateway?.emitToProject(sprint.project_id, 'sprint:updated', {
+      sprintId: saved.id,
+      action: 'started',
+      actorId: userId,
+    });
+    return saved;
   }
 
   async completeSprint(userId: string, sprintId: string, dto: CompleteSprintDto) {
@@ -191,21 +213,27 @@ export class SprintsService {
     };
 
     const hasTransaction = Boolean(this.sprintRepository.manager?.transaction);
-    if (hasTransaction) {
-      return await this.sprintRepository.manager.transaction(async (manager) => {
-        return execute(
-          (opts) => manager.find(Task, opts),
-          (t) => manager.save(t),
-          (s) => manager.save(s),
+    const result = hasTransaction
+      ? await this.sprintRepository.manager.transaction(async (manager) => {
+          return execute(
+            (opts) => manager.find(Task, opts),
+            (t) => manager.save(t),
+            (s) => manager.save(s),
+          );
+        })
+      : await execute(
+          (opts) => this.taskRepository.find(opts),
+          (t) => this.taskRepository.save(t),
+          (s) => this.sprintRepository.save(s),
         );
-      });
-    }
 
-    return await execute(
-      (opts) => this.taskRepository.find(opts),
-      (t) => this.taskRepository.save(t),
-      (s) => this.sprintRepository.save(s),
-    );
+    this.realtimeGateway?.emitToProject(sprint.project_id, 'sprint:updated', {
+      sprintId: sprint.id,
+      action: 'completed',
+      actorId: userId,
+    });
+
+    return result;
   }
 
   async deleteSprint(userId: string, sprintId: string) {
@@ -216,6 +244,11 @@ export class SprintsService {
 
     await this.taskRepository.update({ sprint_id: sprint.id }, { sprint_id: null });
     await this.sprintRepository.remove(sprint);
+    this.realtimeGateway?.emitToProject(sprint.project_id, 'sprint:updated', {
+      sprintId: sprint.id,
+      action: 'deleted',
+      actorId: userId,
+    });
     return { success: true };
   }
 }

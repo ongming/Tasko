@@ -43,15 +43,15 @@ export const TeamPresenceWidget: React.FC<TeamPresenceWidgetProps> = ({
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5 mt-1">
+        <div className="divide-y divide-slate-100 mt-1">
           {members.slice(0, 6).map((member) => (
             <div
               key={member.id}
-              className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 transition-colors"
+              className="flex items-center justify-between gap-3 py-2 px-1"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className={`w-8 h-8 rounded-full ${member.bg} text-white text-xs flex items-center justify-center font-bold shrink-0`}
+                  className={`w-7 h-7 rounded-full ${member.bg} text-white text-[11px] flex items-center justify-center font-semibold shrink-0`}
                 >
                   {member.initials}
                 </div>
@@ -59,10 +59,12 @@ export const TeamPresenceWidget: React.FC<TeamPresenceWidgetProps> = ({
                   <span className="text-xs font-semibold text-slate-900 truncate leading-tight">
                     {member.name}
                   </span>
-                  <span className="text-[11px] text-slate-500 truncate">{member.role}</span>
+                  {member.email && (
+                    <span className="text-[11px] text-slate-400 truncate">{member.email}</span>
+                  )}
                 </div>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full font-medium bg-slate-100 text-slate-600 border border-slate-200/70 shrink-0">
+              <span className="text-[11px] px-2 py-0.5 rounded-full font-medium bg-slate-100 text-slate-600 border border-slate-200/70 shrink-0 whitespace-nowrap">
                 {member.role}
               </span>
             </div>

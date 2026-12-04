@@ -10,6 +10,8 @@ import {
   Loader2,
 } from 'lucide-react'
 import { notificationService } from '@/services/notificationService'
+import { subscribeUserNotifications } from '@/lib/socket'
+import { useAuthStore } from '@/stores/authStore'
 import type { NotificationItem } from '@/types/notification'
 
 function formatRelativeTime(isoDate: string): string {
@@ -57,6 +59,7 @@ function getNotificationVisual(type: string) {
 export const NotificationBell: React.FC = () => {
   const navigate = useNavigate()
   const { workspaceSlug } = useParams<{ workspaceSlug?: string }>()
+  const accessToken = useAuthStore((s) => s.accessToken)
 
   const [isOpen, setIsOpen] = useState(false)
   const [filterTab, setFilterTab] = useState<'all' | 'unread'>('all')
@@ -86,6 +89,19 @@ export const NotificationBell: React.FC = () => {
     }, 45000)
     return () => clearInterval(timer)
   }, [fetchNotifications])
+
+  useEffect(() => {
+    if (!accessToken) return
+    return subscribeUserNotifications((incoming) => {
+      setItems((prev) => {
+        if (prev.some((it) => it.id === incoming.id)) return prev
+        return [incoming, ...prev].slice(0, 40)
+      })
+      if (!incoming.isRead) {
+        setUnreadCount((prev) => prev + 1)
+      }
+    })
+  }, [accessToken])
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {

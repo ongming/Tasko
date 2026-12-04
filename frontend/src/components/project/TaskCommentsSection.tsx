@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { commentService } from '@/services/commentService'
 import { useAuthStore } from '@/stores/authStore'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import type { TaskCommentItem } from '@/types/collaboration'
 
 export interface TaskCommentsSectionProps {
@@ -56,6 +57,14 @@ export const TaskCommentsSection: React.FC<TaskCommentsSectionProps> = ({
   const [actionError, setActionError] = useState<string | null>(null)
 
   const queryKey = ['task-comments', projectId, taskId] as const
+
+  useProjectRealtime(projectId, {
+    onCommentChange: (payload) => {
+      if (payload.taskId === taskId) {
+        queryClient.invalidateQueries({ queryKey })
+      }
+    },
+  })
 
   const {
     data: comments = [],

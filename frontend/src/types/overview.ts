@@ -18,6 +18,8 @@ export interface OverviewStats {
     percent: number
     currentPoints: number
     totalPoints: number
+    completedTasks?: number
+    totalTasks?: number
     daysLeft: number | null
     hasActiveSprint: boolean
   }
@@ -62,6 +64,7 @@ export interface ProjectSummary {
   description: string
   progress: number
   tasksCount: number
+  doneCount: number
   bugsCount: number
   lead: {
     name: string
@@ -82,6 +85,7 @@ export interface DailyVelocity {
 export interface TeamMemberStatus {
   id: string
   name: string
+  email?: string
   role: string
   initials: string
   bg: string
