@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams, useParams } from 'react-router-dom'
 import { projectService } from '@/services/projectService'
 import { workspaceService } from '@/services/workspaceService'
 import { userService, type UserSearchItem } from '@/services/userService'
+import { aiDocumentService } from '@/services/aiDocumentService'
 import { useAuthStore } from '@/stores/authStore'
 import {
+  AGILE_METHODS,
   BUSINESS_DOMAINS,
   METHOD_DETAILS,
   PROJECT_TEMPLATES,
@@ -68,6 +70,8 @@ export function useCreateProject() {
   const [projectColor, setProjectColor] = useState('bg-indigo-600')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [isAiAnalyzing, setIsAiAnalyzing] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
 
   // 4. Trạng thái Tùy biến nâng cao (Workflow & Work Types)
   const [workflow, setWorkflow] = useState<WorkflowStage[]>([])
@@ -574,13 +578,69 @@ export function useCreateProject() {
     ],
   )
 
-  // Xử lý nộp yêu cầu khởi tạo AI
-  const handleAiSubmit = useCallback(() => {
-    if (!projectName.trim()) {
-      setProjectName('Dự án Phân tích AI')
+  // Xử lý nộp yêu cầu khởi tạo AI: gọi Gemini phân tích tài liệu / prompt và điền sẵn cấu hình dự án
+  const handleAiSubmit = useCallback(async () => {
+    if (isAiAnalyzing) return
+    if (!aiUploadedFile && !aiPrompt.trim()) {
+      setAiError('Vui lòng tải lên tài liệu hoặc nhập mô tả dự án để AI phân tích.')
+      return
     }
-    setIsAiModalOpen(false)
-  }, [projectName])
+
+    setIsAiAnalyzing(true)
+    setAiError(null)
+    try {
+      const suggestion = await aiDocumentService.suggestProjectSetup({
+        file: aiUploadedFile,
+        prompt: aiPrompt,
+        projectName,
+      })
+
+      const categoryColorMap: Record<'TODO' | 'IN_PROGRESS' | 'DONE', string> = {
+        TODO: '#64748b',
+        IN_PROGRESS: '#3b82f6',
+        DONE: '#10b981',
+      }
+      const workTypePalette = ['#6366f1', '#ef4444', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b']
+
+      const matchedMethod = AGILE_METHODS.find((m) => m.id === suggestion.method) ?? AGILE_METHODS[0]
+      setSelectedMethod(matchedMethod)
+
+      setProjectName(suggestion.projectName)
+      setProjectKey(generateProjectKey(suggestion.projectName))
+
+      const now = Date.now()
+      setWorkflow(
+        suggestion.workflow.map((stage, idx) => ({
+          id: `ai-stage-${idx}-${now}`,
+          label: stage.label,
+          category: stage.category,
+          color: categoryColorMap[stage.category] ?? '#64748b',
+        })),
+      )
+
+      setWorkTypes(
+        suggestion.workTypes.map((wt, idx) => ({
+          id: wt.isModule ? 'wt-module' : `ai-wt-${idx}-${now}`,
+          label: wt.label,
+          iconKey: wt.iconKey,
+          color: wt.isModule ? '#6366f1' : workTypePalette[idx % workTypePalette.length],
+        })),
+      )
+
+      setIsAdvancedOpen(true)
+      setError('')
+      setIsAiModalOpen(false)
+      setStep(3)
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể phân tích dự án bằng AI. Vui lòng thử lại.',
+      )
+    } finally {
+      setIsAiAnalyzing(false)
+    }
+  }, [aiPrompt, aiUploadedFile, isAiAnalyzing, projectName])
 
   return {
     state: {
@@ -594,6 +654,8 @@ export function useCreateProject() {
       isSubmitting,
       error,
       isAiModalOpen,
+      isAiAnalyzing,
+      aiError,
       aiUploadedFile,
       aiPrompt,
       workflow,

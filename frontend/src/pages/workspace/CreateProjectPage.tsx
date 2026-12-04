@@ -35,6 +35,8 @@ export const CreateProjectPage: React.FC = () => {
     isSubmitting,
     error,
     isAiModalOpen,
+    isAiAnalyzing,
+    aiError,
     aiUploadedFile,
     aiPrompt,
     workflow,
@@ -264,6 +266,8 @@ export const CreateProjectPage: React.FC = () => {
         projectName={projectName}
         aiPrompt={aiPrompt}
         aiUploadedFile={aiUploadedFile}
+        isAnalyzing={isAiAnalyzing}
+        error={aiError}
         onClose={() => actions.setIsAiModalOpen(false)}
         onProjectNameChange={actions.handleNameChange}
         onAiPromptChange={actions.setAiPrompt}

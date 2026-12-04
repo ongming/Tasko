@@ -22,6 +22,8 @@ import { workspaceService } from '@/services/workspaceService'
 import { useAuthStore } from '@/stores/authStore'
 import { taskKeys } from '@/hooks/queries/useTasksQuery'
 import { sprintKeys } from '@/hooks/queries/useSprintsQuery'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import type { TaskItem } from '@/types/task'
 import type { Sprint } from '@/types/sprint'
 import type { Project, WorkspaceResponse } from '@/types/workspace'
@@ -176,6 +178,15 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
     enabled: Boolean(projectParam),
   })
 
+  useProjectRealtime(project?.id || projectParam, {
+    onTaskChange: () => {
+      queryClient.invalidateQueries({ queryKey: tasksQueryKey })
+    },
+    onSprintChange: () => {
+      queryClient.invalidateQueries({ queryKey: sprintKeys.byProject(projectParam) })
+    },
+  })
+
   const { data: projectMembers = [] } = useQuery<ProjectMember[]>({
     queryKey: ['project-members', project?.id],
     queryFn: () => projectService.getProjectMembers(project!.id),
@@ -191,9 +202,14 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
     staleTime: 1000 * 60 * 5,
   })
 
+  const { canWriteTask } = useProjectPermissions(project)
+
   // 2. Xác định quyền ghi (TASK_WRITE — khóa kéo thả nếu là VIEWER)
   const canEdit = useMemo(() => {
     if (readOnly) return false
+    if (project?.currentUserRole || project?.currentUserPermissions) {
+      return canWriteTask
+    }
     if (!user?.id) return true
 
     const ws = myWorkspaces.find((w) => w.id === project?.workspaceId)
@@ -207,7 +223,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
     }
 
     return true
-  }, [readOnly, user?.id, myWorkspaces, project?.workspaceId, projectMembers])
+  }, [readOnly, project?.currentUserRole, project?.currentUserPermissions, canWriteTask, user?.id, myWorkspaces, project?.workspaceId, projectMembers])
 
   // 3. Mutation cập nhật ngày với Optimistic UI + Rollback khi lỗi
   const updateTaskDatesMutation = useMutation({
@@ -1145,6 +1161,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
           onClose={() => setSelectedTaskId(null)}
           projectIdOrKey={projectParam}
           taskId={selectedTaskId}
+          project={project}
           onTaskUpdated={() =>
             queryClient.invalidateQueries({ queryKey: ['project-tasks', projectParam] })
           }

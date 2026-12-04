@@ -136,4 +136,52 @@ export const aiDocumentService = {
     }
     return res?.items ?? []
   },
+
+  /**
+   * Đề xuất cấu hình khởi tạo dự án mới (tên, phương pháp, workflow, workTypes) bằng AI
+   */
+  async suggestProjectSetup(input: {
+    file?: File | null
+    prompt?: string
+    projectName?: string
+  }): Promise<AiProjectSetupSuggestion> {
+    if (input.file) {
+      const validationError = validateAiDocumentFile(input.file)
+      if (validationError) {
+        throw new Error(validationError)
+      }
+    }
+
+    const trimmedPrompt = input.prompt?.trim() ?? ''
+    if (!input.file && !trimmedPrompt) {
+      throw new Error('Vui lòng tải lên tài liệu hoặc nhập mô tả dự án để AI phân tích.')
+    }
+
+    const formData = new FormData()
+    if (input.file) {
+      formData.append('file', input.file)
+    }
+    if (trimmedPrompt) {
+      formData.append('prompt', trimmedPrompt)
+    }
+    if (input.projectName?.trim()) {
+      formData.append('projectName', input.projectName.trim())
+    }
+
+    return api.post<AiProjectSetupSuggestion>('/ai-project-setup/suggest', formData)
+  },
+}
+
+export interface AiProjectSetupSuggestion {
+  projectName: string
+  method: 'kanban' | 'scrum' | 'scrumban'
+  workflow: Array<{
+    label: string
+    category: 'TODO' | 'IN_PROGRESS' | 'DONE'
+  }>
+  workTypes: Array<{
+    label: string
+    iconKey: string
+    isModule?: boolean
+  }>
 }

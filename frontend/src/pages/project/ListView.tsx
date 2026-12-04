@@ -24,6 +24,8 @@ import { TaskDetailDrawer } from '@/components/project/TaskDetailDrawer'
 import { WorkTypeIcon } from '@/components/project/WorkTypeIcon'
 import { Select } from '@/components/ui/Select'
 import { isScrumProject } from '@/utils/projectMethod'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 
 export function ListView() {
   const { workspaceSlug, projectKey } = useParams<{ workspaceSlug?: string; projectKey?: string }>()
@@ -50,6 +52,7 @@ export function ListView() {
   const [isSubmittingQuick, setIsSubmittingQuick] = useState(false)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
 
+  const { canWriteTask } = useProjectPermissions(project)
   const isScrum = isScrumProject(project)
 
   // 1. Tải thông tin dự án, statuses, sprints và tasks
@@ -78,6 +81,15 @@ export function ListView() {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  useProjectRealtime(project?.id || projectParam, {
+    onTaskChange: () => {
+      loadData()
+    },
+    onSprintChange: () => {
+      loadData()
+    },
+  })
 
   // Lọc danh sách công việc
   const filteredTasks = useMemo(() => {
@@ -386,19 +398,21 @@ export function ListView() {
                           {groupPoints} SP
                         </span>
                       )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setActiveQuickAddStatusId(status.id)
-                          setQuickTaskTitle('')
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 px-2 py-0.5 rounded transition-all cursor-pointer"
-                        title="Thêm nhanh việc vào trạng thái này"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Thêm việc</span>
-                      </button>
+                      {canWriteTask && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setActiveQuickAddStatusId(status.id)
+                            setQuickTaskTitle('')
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 px-2 py-0.5 rounded transition-all cursor-pointer"
+                          title="Thêm nhanh việc vào trạng thái này"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Thêm việc</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -422,28 +436,34 @@ export function ListView() {
                             </span>
                           </div>
 
-                          {/* Col 2: Status Dropdown */}
+                          {/* Col 2: Status Dropdown (chỉ đọc với VIEWER) */}
                           <div
                             className="col-span-3 sm:col-span-2"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <Select
-                              size="xs"
-                              value={task.statusId}
-                              onChange={(val) => handleUpdateTaskStatus(task.id, val)}
-                              className="max-w-[140px]"
-                              buttonClassName="font-semibold"
-                              options={statuses.map((st) => ({
-                                value: st.id,
-                                label: st.name,
-                                dotColor:
-                                  st.category === 'DONE'
-                                    ? 'bg-emerald-500'
-                                    : st.category === 'IN_PROGRESS'
-                                      ? 'bg-indigo-600'
-                                      : 'bg-slate-400',
-                              }))}
-                            />
+                            {canWriteTask ? (
+                              <Select
+                                size="xs"
+                                value={task.statusId}
+                                onChange={(val) => handleUpdateTaskStatus(task.id, val)}
+                                className="max-w-[140px]"
+                                buttonClassName="font-semibold"
+                                options={statuses.map((st) => ({
+                                  value: st.id,
+                                  label: st.name,
+                                  dotColor:
+                                    st.category === 'DONE'
+                                      ? 'bg-emerald-500'
+                                      : st.category === 'IN_PROGRESS'
+                                        ? 'bg-indigo-600'
+                                        : 'bg-slate-400',
+                                }))}
+                              />
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold">
+                                {status.name}
+                              </span>
+                            )}
                           </div>
 
                           {/* Col 3: Assignee */}
@@ -533,6 +553,7 @@ export function ListView() {
           onClose={() => setSelectedTaskId(null)}
           projectIdOrKey={projectParam}
           taskId={selectedTaskId}
+          project={project}
           onTaskUpdated={loadData}
           onTaskDeleted={loadData}
         />

@@ -1,11 +1,13 @@
 import React from 'react'
-import { X, Sparkles, UploadCloud, Sparkle } from 'lucide-react'
+import { X, Sparkles, UploadCloud, Sparkle, Loader2, AlertCircle } from 'lucide-react'
 
 interface AiCreateModalProps {
   isOpen: boolean
   projectName: string
   aiPrompt: string
   aiUploadedFile: File | null
+  isAnalyzing?: boolean
+  error?: string | null
   onClose: () => void
   onProjectNameChange: (val: string) => void
   onAiPromptChange: (val: string) => void
@@ -18,6 +20,8 @@ export const AiCreateModal: React.FC<AiCreateModalProps> = ({
   projectName,
   aiPrompt,
   aiUploadedFile,
+  isAnalyzing = false,
+  error = null,
   onClose,
   onProjectNameChange,
   onAiPromptChange,
@@ -119,29 +123,51 @@ export const AiCreateModal: React.FC<AiCreateModalProps> = ({
               id="aiPromptInput"
               rows={3}
               value={aiPrompt}
+              disabled={isAnalyzing}
               onChange={(e) => onAiPromptChange(e.target.value)}
               placeholder="Mô tả mục tiêu, sản phẩm bàn giao, thời gian dự kiến..."
-              className="w-full px-3 py-2 text-sm bg-slate-50/60 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all resize-none shadow-2xs"
+              className="w-full px-3 py-2 text-sm bg-slate-50/60 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all resize-none shadow-2xs disabled:opacity-60"
             />
           </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+              <span>{error}</span>
+            </div>
+          )}
         </div>
 
         {/* Actions AI Footer */}
         <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-slate-100">
           <button
             type="button"
+            disabled={isAnalyzing}
             onClick={onClose}
-            className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Hủy
           </button>
           <button
             type="button"
+            disabled={isAnalyzing}
             onClick={onSubmit}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-lg shadow-xs shadow-indigo-600/30 transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-lg shadow-xs shadow-indigo-600/30 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <Sparkle className="w-3.5 h-3.5" />
-            <span>Tiến hành phân tích & tạo</span>
+            {isAnalyzing ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Đang phân tích bằng AI...</span>
+              </>
+            ) : (
+              <>
+                <Sparkle className="w-3.5 h-3.5" />
+                <span>Tiến hành phân tích & tạo</span>
+              </>
+            )}
           </button>
         </div>
       </div>

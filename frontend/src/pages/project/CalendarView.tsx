@@ -16,8 +16,12 @@ import {
   Loader2,
 } from 'lucide-react'
 import { taskService } from '@/services/taskService'
+import { projectService } from '@/services/projectService'
 import type { TaskItem } from '@/types/task'
+import type { Project } from '@/types/workspace'
 import { useDragAndDrop } from '@/hooks/useDragAndDrop'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
+import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import { TaskDetailDrawer } from '@/components/project/TaskDetailDrawer'
 import { WorkTypeIcon } from '@/components/project/WorkTypeIcon'
 import { formatLocalDateKey } from '@/utils/dateFormat'
@@ -224,6 +228,7 @@ export function CalendarView() {
   const [searchParams] = useSearchParams()
   const projectParam = projectKey || searchParams.get('project') || searchParams.get('projectId') || ''
 
+  const [project, setProject] = useState<Project | null>(null)
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
@@ -234,6 +239,8 @@ export function CalendarView() {
     (key: string, action: () => Promise<void> | void, delayMs?: number) => void
   >(() => {})
 
+  const { canWriteTask } = useProjectPermissions(project)
+
   // Current viewed month and year
   const [currentDate, setCurrentDate] = useState(() => new Date())
 
@@ -241,7 +248,11 @@ export function CalendarView() {
     if (!projectParam) return
     try {
       setIsLoading(true)
-      const data = await taskService.getProjectTasks(projectParam)
+      const [projData, data] = await Promise.all([
+        projectService.getProjectById?.(projectParam).catch(() => null) ?? Promise.resolve(null),
+        taskService.getProjectTasks(projectParam),
+      ])
+      if (projData) setProject(projData)
       setTasks(data)
     } catch (err) {
       console.error('Failed to load tasks for calendar:', err)
@@ -253,6 +264,15 @@ export function CalendarView() {
   useEffect(() => {
     loadTasks()
   }, [loadTasks])
+
+  useProjectRealtime(projectParam, {
+    onTaskChange: () => {
+      loadTasks()
+    },
+    onSprintChange: () => {
+      loadTasks()
+    },
+  })
 
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth() // 0-indexed (0 = Jan, 4 = May)
@@ -551,11 +571,11 @@ export function CalendarView() {
       {/* 2. Lưới Lịch Công việc phẳng chuẩn Impeccable + Khu Chưa lên lịch */}
       {!isLoading && (
         <DndContext
-          sensors={sensors}
+          sensors={canWriteTask ? sensors : undefined}
           collisionDetection={pointerWithin}
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
-          onDragCancel={handleDragCancel}
+          onDragStart={canWriteTask ? handleDragStart : undefined}
+          onDragEnd={canWriteTask ? handleDragEnd : undefined}
+          onDragCancel={canWriteTask ? handleDragCancel : undefined}
         >
           <div className="flex flex-col lg:flex-row gap-4 items-start">
             <div className="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col">
@@ -638,6 +658,7 @@ export function CalendarView() {
           onClose={() => setSelectedTaskId(null)}
           projectIdOrKey={projectParam}
           taskId={selectedTaskId}
+          project={project}
           onTaskUpdated={loadTasks}
           onTaskDeleted={loadTasks}
         />

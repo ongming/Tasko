@@ -15,6 +15,7 @@ import type { Sprint } from '@/types/sprint'
 import { TaskDetailDrawer } from '@/components/project/TaskDetailDrawer'
 import { WorkTypeIcon } from '@/components/project/WorkTypeIcon'
 import { formatLocalDateKey } from '@/utils/dateFormat'
+import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 
 export function TimelineView() {
   const { projectKey } = useParams<{ projectKey?: string }>()
@@ -53,6 +54,15 @@ export function TimelineView() {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  useProjectRealtime(projectParam, {
+    onTaskChange: () => {
+      loadData()
+    },
+    onSprintChange: () => {
+      loadData()
+    },
+  })
 
   // Total days to display on timeline (28 days / 4 weeks)
   const totalDays = 28

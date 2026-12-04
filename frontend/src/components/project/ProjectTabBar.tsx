@@ -54,11 +54,11 @@ export const ALL_VIEW_TYPES: ProjectViewType[] = [
   },
   { 
     id: 'timeline', 
-    label: 'Lộ trình', 
+    label: 'Lộ trình (Gantt)', 
     path: '/workspace/timeline', 
     icon: CalendarRange, 
     isCore: false,
-    description: 'Lộ trình tiến độ tổng thể các mốc thời gian và công việc của dự án'
+    description: 'Biểu đồ Gantt phân cấp công việc, lọc Sprint và kéo thả lịch trình'
   },
   { 
     id: 'calendar', 

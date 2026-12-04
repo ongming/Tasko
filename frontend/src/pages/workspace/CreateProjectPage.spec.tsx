@@ -4,6 +4,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { CreateProjectPage } from './CreateProjectPage'
 import { projectService } from '@/services/projectService'
 import { workspaceService } from '@/services/workspaceService'
+import { aiDocumentService } from '@/services/aiDocumentService'
+
+vi.mock('@/services/aiDocumentService', () => ({
+  aiDocumentService: {
+    suggestProjectSetup: vi.fn(),
+  },
+}))
 
 vi.mock('@/services/projectService', () => ({
   projectService: {
@@ -232,5 +239,39 @@ describe('CreateProjectPage - Frontend Component Tests', () => {
         }),
       )
     })
+  })
+
+  it('AI Modal: Gọi API AI phân tích mô tả và điền sẵn cấu hình dự án ở Bước 3', async () => {
+    vi.mocked(aiDocumentService.suggestProjectSetup).mockResolvedValue({
+      projectName: 'Cổng Thanh Toán AI',
+      method: 'scrum',
+      workflow: [
+        { label: 'Chờ xử lý', category: 'TODO' },
+        { label: 'Đang tích hợp', category: 'IN_PROGRESS' },
+        { label: 'Hoàn tất', category: 'DONE' },
+      ],
+      workTypes: [
+        { label: 'Module', iconKey: 'Package', isModule: true },
+        { label: 'Tính năng', iconKey: 'Sparkles' },
+      ],
+    })
+
+    renderComponent()
+
+    fireEvent.click(screen.getByRole('button', { name: /Tạo bằng AI/i }))
+    const promptInput = await screen.findByLabelText(/Hoặc nhập tóm tắt yêu cầu dự án/i)
+    fireEvent.change(promptInput, { target: { value: 'Xây dựng cổng thanh toán tự động' } })
+    fireEvent.click(screen.getByRole('button', { name: /Tiến hành phân tích & tạo/i }))
+
+    await waitFor(() => {
+      expect(aiDocumentService.suggestProjectSetup).toHaveBeenCalledWith({
+        file: null,
+        prompt: 'Xây dựng cổng thanh toán tự động',
+        projectName: '',
+      })
+    })
+
+    const nameInput = (await screen.findByLabelText(/Tên dự án/i)) as HTMLInputElement
+    expect(nameInput.value).toBe('Cổng Thanh Toán AI')
   })
 })

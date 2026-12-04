@@ -6,6 +6,7 @@ import { WorkType } from '../projects/entities/work-type.entity.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { AiDocumentService } from './ai-document.service.js';
 import { AiDocumentController } from './ai-document.controller.js';
+import { AiProjectSetupController } from './ai-project-setup.controller.js';
 import { GeminiAiService } from './gemini-ai.service.js';
 import { AI_SERVICE } from './interfaces/ai-service.interface.js';
 import { ProjectsModule } from '../projects/projects.module.js';
@@ -15,7 +16,7 @@ import { ProjectsModule } from '../projects/projects.module.js';
     TypeOrmModule.forFeature([AiAnalysis, ProjectMember, WorkType]),
     ProjectsModule,
   ],
-  controllers: [AiDocumentController],
+  controllers: [AiDocumentController, AiProjectSetupController],
   providers: [
     DocumentParserService,
     GeminiAiService,

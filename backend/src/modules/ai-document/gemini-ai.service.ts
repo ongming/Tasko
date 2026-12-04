@@ -5,10 +5,31 @@ import { randomUUID } from 'node:crypto';
 import type { AiSuggestedTaskItem } from './entities/ai-analysis.entity.js';
 import type {
   AiProjectMemberContext,
+  AiProjectSetupMethod,
+  AiProjectSetupSuggestion,
+  AiProjectWorkflowCategory,
+  AiSuggestedWorkType,
+  AiSuggestedWorkflowStage,
   AiWorkTypeContext,
   ExtractTasksInput,
   IAiService,
+  SuggestProjectSetupInput,
 } from './interfaces/ai-service.interface.js';
+
+const VALID_METHODS = new Set<AiProjectSetupMethod>(['kanban', 'scrum', 'scrumban']);
+const VALID_WORKFLOW_CATEGORIES = new Set<AiProjectWorkflowCategory>([
+  'TODO',
+  'IN_PROGRESS',
+  'DONE',
+]);
+const VALID_WORK_TYPE_ICONS = new Set([
+  'CheckSquare',
+  'Bug',
+  'Sparkles',
+  'BookOpen',
+  'ShieldAlert',
+  'Layers',
+]);
 
 const VALID_PRIORITIES = new Set(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -146,6 +167,135 @@ const RESPONSE_SCHEMA: Schema = {
   required: ['tasks'],
 };
 
+const DEFAULT_WORKFLOW: AiSuggestedWorkflowStage[] = [
+  { label: 'Cần làm', category: 'TODO' },
+  { label: 'Đang thực hiện', category: 'IN_PROGRESS' },
+  { label: 'Hoàn thành', category: 'DONE' },
+];
+
+const DEFAULT_STANDARD_WORK_TYPES: AiSuggestedWorkType[] = [
+  { label: 'Nhiệm vụ', iconKey: 'CheckSquare' },
+  { label: 'Lỗi (Bug)', iconKey: 'Bug' },
+];
+
+/**
+ * Chuẩn hóa đề xuất cấu trúc dự án từ AI, đảm bảo workflow & workTypes luôn hợp lệ
+ */
+export function sanitizeProjectSetupSuggestion(
+  raw: unknown,
+  fallbackProjectName?: string,
+): AiProjectSetupSuggestion {
+  const data = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+
+  const rawName = typeof data.projectName === 'string' ? data.projectName.trim() : '';
+  const fallbackName = fallbackProjectName?.trim() || '';
+  const projectName = (rawName || fallbackName || 'Dự án Phân tích AI').slice(0, 100);
+
+  const rawMethod = typeof data.method === 'string' ? data.method.trim().toLowerCase() : '';
+  const method: AiProjectSetupMethod = VALID_METHODS.has(rawMethod as AiProjectSetupMethod)
+    ? (rawMethod as AiProjectSetupMethod)
+    : 'kanban';
+
+  const seenStageLabels = new Set<string>();
+  const workflow: AiSuggestedWorkflowStage[] = [];
+  if (Array.isArray(data.workflow)) {
+    for (const item of data.workflow) {
+      if (!item || typeof item !== 'object') continue;
+      const stage = item as Record<string, unknown>;
+      const label = typeof stage.label === 'string' ? stage.label.trim().slice(0, 40) : '';
+      const category =
+        typeof stage.category === 'string' ? stage.category.trim().toUpperCase() : '';
+      if (
+        !label ||
+        !VALID_WORKFLOW_CATEGORIES.has(category as AiProjectWorkflowCategory) ||
+        seenStageLabels.has(label.toLowerCase())
+      ) {
+        continue;
+      }
+      seenStageLabels.add(label.toLowerCase());
+      workflow.push({ label, category: category as AiProjectWorkflowCategory });
+      if (workflow.length >= 6) break;
+    }
+  }
+
+  const finalWorkflow =
+    workflow.length >= 2 &&
+    workflow.some((s) => s.category === 'TODO') &&
+    workflow.some((s) => s.category === 'DONE')
+      ? workflow
+      : DEFAULT_WORKFLOW;
+
+  const seenWorkTypeLabels = new Set<string>(['module']);
+  const customWorkTypes: AiSuggestedWorkType[] = [];
+  if (Array.isArray(data.workTypes)) {
+    for (const item of data.workTypes) {
+      if (!item || typeof item !== 'object') continue;
+      const wt = item as Record<string, unknown>;
+      const label = typeof wt.label === 'string' ? wt.label.trim().slice(0, 35) : '';
+      if (!label || seenWorkTypeLabels.has(label.toLowerCase())) continue;
+      const iconKey =
+        typeof wt.iconKey === 'string' && VALID_WORK_TYPE_ICONS.has(wt.iconKey.trim())
+          ? wt.iconKey.trim()
+          : 'CheckSquare';
+      seenWorkTypeLabels.add(label.toLowerCase());
+      customWorkTypes.push({ label, iconKey });
+      if (customWorkTypes.length >= 6) break;
+    }
+  }
+
+  const workTypes: AiSuggestedWorkType[] = [
+    { label: 'Module', iconKey: 'Package', isModule: true },
+    ...(customWorkTypes.length > 0 ? customWorkTypes : DEFAULT_STANDARD_WORK_TYPES),
+  ];
+
+  return {
+    projectName,
+    method,
+    workflow: finalWorkflow,
+    workTypes,
+  };
+}
+
+const PROJECT_SETUP_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    projectName: { type: Type.STRING },
+    method: {
+      type: Type.STRING,
+      enum: ['kanban', 'scrum', 'scrumban'],
+    },
+    workflow: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          label: { type: Type.STRING },
+          category: {
+            type: Type.STRING,
+            enum: ['TODO', 'IN_PROGRESS', 'DONE'],
+          },
+        },
+        required: ['label', 'category'],
+      },
+    },
+    workTypes: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          label: { type: Type.STRING },
+          iconKey: {
+            type: Type.STRING,
+            enum: ['CheckSquare', 'Bug', 'Sparkles', 'BookOpen', 'ShieldAlert', 'Layers'],
+          },
+        },
+        required: ['label', 'iconKey'],
+      },
+    },
+  },
+  required: ['projectName', 'method', 'workflow', 'workTypes'],
+};
+
 const MAX_RETRY_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 1500;
 
@@ -170,10 +320,36 @@ export class GeminiAiService implements IAiService {
 
   constructor(private readonly configService: ConfigService) {}
 
+  private getGeminiClientAndModel(): { ai: GoogleGenAI; model: string } {
+    const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
+    if (!apiKey) {
+      throw new Error('Chưa cấu hình GEMINI_API_KEY trên máy chủ.');
+    }
+
+    const model =
+      this.configService.get<string>('GEMINI_MODEL')?.trim() || 'gemini-3.8-flash';
+
+    return { ai: new GoogleGenAI({ apiKey }), model };
+  }
+
+  private parseGeminiJson<T>(rawText: string | undefined): T {
+    const trimmed = rawText?.trim();
+    if (!trimmed) {
+      throw new Error('Gemini API trả về nội dung rỗng.');
+    }
+    try {
+      return JSON.parse(trimmed) as T;
+    } catch (err) {
+      this.logger.error('Không thể parse JSON từ Gemini API', err);
+      throw new Error('Gemini API trả về dữ liệu JSON không hợp lệ.');
+    }
+  }
+
   private async generateWithRetry(
     ai: GoogleGenAI,
     model: string,
     prompt: string,
+    responseSchema: Schema = RESPONSE_SCHEMA,
   ) {
     let lastError: unknown;
     for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
@@ -183,7 +359,7 @@ export class GeminiAiService implements IAiService {
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
-            responseSchema: RESPONSE_SCHEMA,
+            responseSchema,
             temperature: 0.2,
           },
         });
@@ -209,15 +385,7 @@ export class GeminiAiService implements IAiService {
   }
 
   async extractTasksFromText(input: ExtractTasksInput): Promise<AiSuggestedTaskItem[]> {
-    const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
-    if (!apiKey) {
-      throw new Error('Chưa cấu hình GEMINI_API_KEY trên máy chủ.');
-    }
-
-    const model =
-      this.configService.get<string>('GEMINI_MODEL')?.trim() || 'gemini-3.8-flash';
-
-    const ai = new GoogleGenAI({ apiKey });
+    const { ai, model } = this.getGeminiClientAndModel();
 
     const membersContext =
       input.members.length > 0
@@ -261,21 +429,44 @@ export class GeminiAiService implements IAiService {
       .filter(Boolean)
       .join('\n');
 
-    const response = await this.generateWithRetry(ai, model, prompt);
-
-    const rawJsonText = response.text?.trim();
-    if (!rawJsonText) {
-      throw new Error('Gemini API trả về nội dung rỗng.');
-    }
-
-    let parsed: { tasks?: unknown };
-    try {
-      parsed = JSON.parse(rawJsonText) as { tasks?: unknown };
-    } catch (err) {
-      this.logger.error('Không thể parse JSON từ Gemini API', err);
-      throw new Error('Gemini API trả về dữ liệu JSON không hợp lệ.');
-    }
+    const response = await this.generateWithRetry(ai, model, prompt, RESPONSE_SCHEMA);
+    const parsed = this.parseGeminiJson<{ tasks?: unknown }>(response.text);
 
     return sanitizeSuggestedTasks(parsed.tasks ?? parsed, input.members, input.workTypes);
+  }
+
+  async suggestProjectSetup(
+    input: SuggestProjectSetupInput,
+  ): Promise<AiProjectSetupSuggestion> {
+    const { ai, model } = this.getGeminiClientAndModel();
+
+    const promptSections = [
+      'Bạn là kiến trúc sư quy trình Agile & Quản trị Dự án chuyên nghiệp.',
+      'Hãy phân tích mô tả dự án và/hoặc tài liệu đính kèm bên dưới để đề xuất cấu hình khởi tạo dự án phù hợp nhất.',
+      input.projectName?.trim()
+        ? `Tên dự án người dùng đã nhập (ưu tiên giữ hoặc tinh chỉnh ngắn gọn nếu cần): ${input.projectName.trim()}`
+        : 'Hãy tự đặt một tên dự án ngắn gọn, súc tích bằng tiếng Việt phù hợp với nội dung.',
+      input.prompt?.trim() ? `Yêu cầu / Mô tả từ người dùng:\n${input.prompt.trim()}` : '',
+      input.documentText?.trim()
+        ? `Nội dung tài liệu đính kèm${input.fileName ? ` (${input.fileName})` : ''}:\n${input.documentText.trim().slice(0, 15000)}`
+        : '',
+      '',
+      'Quy tắc bắt buộc:',
+      '1. method chỉ chọn 1 trong 3 giá trị: "kanban", "scrum", "scrumban" (chọn scrum nếu có sprint/release theo chu kỳ, kanban cho luồng liên tục/vận hành, scrumban nếu kết hợp).',
+      '2. workflow gồm 3 đến 5 bước theo trình tự hợp lý, bắt đầu bằng ít nhất 1 bước category="TODO", ở giữa là "IN_PROGRESS", kết thúc bằng category="DONE". Nhãn ngắn gọn bằng tiếng Việt.',
+      '3. workTypes gồm 2 đến 5 loại công việc (KHÔNG cần thêm "Module" vì hệ thống tự thêm), dùng tiếng Việt ngắn gọn và iconKey phù hợp trong: CheckSquare, Bug, Sparkles, BookOpen, ShieldAlert, Layers.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const response = await this.generateWithRetry(
+      ai,
+      model,
+      promptSections,
+      PROJECT_SETUP_RESPONSE_SCHEMA,
+    );
+    const parsed = this.parseGeminiJson<unknown>(response.text);
+
+    return sanitizeProjectSetupSuggestion(parsed, input.projectName);
   }
 }
