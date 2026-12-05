@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { Transporter } from 'nodemailer';
-import type { IMailService } from './interfaces/mail-service.interface.js';
+import type {
+  DueSoonTaskEmailItem,
+  IMailService,
+  MailSendResult,
+  TaskAssignedEmailInput,
+} from './interfaces/mail-service.interface.js';
 
 @Injectable()
 export class MailService implements IMailService {
@@ -17,9 +22,11 @@ export class MailService implements IMailService {
    */
   private initTransporter() {
     const host = this.configService.get<string>('SMTP_HOST', 'smtp-relay.brevo.com');
-    const port = this.configService.get<number>('SMTP_PORT', 587);
-    const user = this.configService.get<string>('SMTP_USER');
-    const pass = this.configService.get<string>('SMTP_PASS');
+    const rawPort = this.configService.get<string | number>('SMTP_PORT', 587);
+    const parsedPort = Number(rawPort);
+    const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 587;
+    const user = this.configService.get<string>('SMTP_USER')?.trim();
+    const pass = this.configService.get<string>('SMTP_PASS')?.trim();
 
     if (user && pass) {
       this.transporter = nodemailer.createTransport({
@@ -28,11 +35,47 @@ export class MailService implements IMailService {
         secure: port === 465,
         auth: { user, pass },
       });
-      this.logger.log(`Brevo SMTP đã kết nối thành công với tài khoản: ${user}`);
+      this.logger.log(`Brevo SMTP đã kết nối thành công với tài khoản: ${user} (port ${port})`);
     } else {
       this.logger.warn(
         'Chưa cấu hình SMTP_USER và SMTP_PASS trong .env! Link kích hoạt sẽ được in trực tiếp ra Terminal.',
       );
+    }
+  }
+
+  /**
+   * Helper dùng chung gửi HTML email qua SMTP và trả trạng thái rõ ràng
+   */
+  private async sendHtmlMail(params: {
+    to: string;
+    subject: string;
+    html: string;
+    logLabel: string;
+  }): Promise<MailSendResult> {
+    if (!this.transporter) {
+      const reason = 'Chưa cấu hình SMTP_USER hoặc SMTP_PASS trên máy chủ.';
+      this.logger.warn(`Bỏ qua gửi ${params.logLabel} tới ${params.to}: ${reason}`);
+      return { sent: false, error: reason };
+    }
+
+    const from = this.configService.get<string>(
+      'SMTP_FROM',
+      '"Tasko Team" <tasko3636@gmail.com>',
+    );
+
+    try {
+      await this.transporter.sendMail({
+        from,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+      });
+      this.logger.log(`Đã gửi ${params.logLabel} qua Brevo SMTP thành công tới: ${params.to}`);
+      return { sent: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error ?? 'Unknown SMTP error');
+      this.logger.error(`Lỗi gửi ${params.logLabel} qua Brevo SMTP tới ${params.to}: ${message}`);
+      return { sent: false, error: message };
     }
   }
 
@@ -83,25 +126,12 @@ export class MailService implements IMailService {
       </div>
     `;
 
-    // Gửi email qua Brevo SMTP
-    if (this.transporter) {
-      const from = this.configService.get<string>(
-        'SMTP_FROM',
-        '"Tasko Team" <tasko3636@gmail.com>',
-      );
-
-      try {
-        await this.transporter.sendMail({
-          from,
-          to,
-          subject: '[Tasko] Kích hoạt tài khoản của bạn',
-          html: htmlContent,
-        });
-        this.logger.log(`Đã gửi email qua Brevo SMTP thành công tới: ${to}`);
-      } catch (error: any) {
-        this.logger.error(`Lỗi khi gửi email qua Brevo SMTP: ${error.message}`);
-      }
-    }
+    await this.sendHtmlMail({
+      to,
+      subject: '[Tasko] Kích hoạt tài khoản của bạn',
+      html: htmlContent,
+      logLabel: 'email xác thực',
+    });
   }
 
   /**
@@ -146,25 +176,12 @@ export class MailService implements IMailService {
       </div>
     `;
 
-    // Gửi email qua Brevo SMTP
-    if (this.transporter) {
-      const from = this.configService.get<string>(
-        'SMTP_FROM',
-        '"Tasko Team" <tasko3636@gmail.com>',
-      );
-
-      try {
-        await this.transporter.sendMail({
-          from,
-          to,
-          subject: '[Tasko] Mã OTP đặt lại mật khẩu của bạn',
-          html: htmlContent,
-        });
-        this.logger.log(`Đã gửi email OTP qua Brevo SMTP thành công tới: ${to}`);
-      } catch (error: any) {
-        this.logger.error(`Lỗi khi gửi email OTP qua Brevo SMTP: ${error.message}`);
-      }
-    }
+    await this.sendHtmlMail({
+      to,
+      subject: '[Tasko] Mã OTP đặt lại mật khẩu của bạn',
+      html: htmlContent,
+      logLabel: 'email OTP',
+    });
   }
 
   /**
@@ -173,15 +190,11 @@ export class MailService implements IMailService {
   async sendDueSoonDigestEmail(
     to: string,
     name: string,
-    tasks: Array<{
-      taskKey: string;
-      title: string;
-      projectName: string;
-      dueDateLabel: string;
-      url?: string;
-    }>,
-  ): Promise<void> {
-    if (!tasks || tasks.length === 0) return;
+    tasks: DueSoonTaskEmailItem[],
+  ): Promise<MailSendResult> {
+    if (!tasks || tasks.length === 0) {
+      return { sent: false, error: 'Không có công việc cần nhắc.' };
+    }
 
     this.logger.log(`\n===============================================================`);
     this.logger.log(` [TASKO - NHẮC HẠN CÔNG VIỆC CHO]: ${to} (${tasks.length} task)`);
@@ -213,7 +226,7 @@ export class MailService implements IMailService {
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
           <h2 style="color: #1e293b; font-size: 16px; font-weight: 600; margin-top: 0;">Xin chào ${name},</h2>
           <p style="color: #475569; font-size: 14px; line-height: 1.6; margin-bottom: 14px;">
-            Bạn có <strong>${tasks.length} công việc</strong> đến hạn hôm nay hoặc ngày mai. Hãy kiểm tra và cập nhật tiến độ nhé:
+            Bạn có <strong>${tasks.length} công việc</strong> đã quá hạn hoặc sắp đến hạn. Hãy kiểm tra và cập nhật tiến độ nhé:
           </p>
           <ul style="list-style: none; padding: 0; margin: 0;">
             ${itemsHtml}
@@ -225,22 +238,64 @@ export class MailService implements IMailService {
       </div>
     `;
 
-    if (this.transporter) {
-      const from = this.configService.get<string>(
-        'SMTP_FROM',
-        '"Tasko Team" <tasko3636@gmail.com>',
-      );
-      try {
-        await this.transporter.sendMail({
-          from,
-          to,
-          subject: `[Tasko] Bạn có ${tasks.length} công việc đến hạn hôm nay / ngày mai`,
-          html: htmlContent,
-        });
-        this.logger.log(`Đã gửi email nhắc hạn qua Brevo SMTP tới: ${to}`);
-      } catch (error: any) {
-        this.logger.error(`Lỗi gửi email nhắc hạn qua Brevo SMTP: ${error.message}`);
-      }
-    }
+    return this.sendHtmlMail({
+      to,
+      subject: `[Tasko] Bạn có ${tasks.length} công việc cần chú ý hạn chót`,
+      html: htmlContent,
+      logLabel: 'email nhắc hạn',
+    });
+  }
+
+  /**
+   * Gửi email thông báo khi người dùng được giao công việc mới
+   */
+  async sendTaskAssignedEmail(input: TaskAssignedEmailInput): Promise<MailSendResult> {
+    this.logger.log(
+      `[TASKO - GIAO VIỆC]: ${input.to} <- [${input.taskKey}] ${input.title}`,
+    );
+
+    const htmlContent = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 28px 24px; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0;">
+        <div style="margin-bottom: 20px; text-align: center;">
+          <h1 style="color: #0f172a; font-size: 24px; font-weight: 800; margin: 0;">Tasko</h1>
+          <p style="color: #64748b; font-size: 13px; margin-top: 4px;">Thông báo phân công công việc</p>
+        </div>
+        <div style="background-color: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+          <h2 style="color: #1e293b; font-size: 16px; font-weight: 600; margin-top: 0;">Xin chào ${input.assigneeName},</h2>
+          <p style="color: #475569; font-size: 14px; line-height: 1.6; margin-bottom: 14px;">
+            Bạn vừa được giao một công việc mới trong dự án <strong>${input.projectName}</strong>:
+          </p>
+          <div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px;">
+            <div style="font-size: 14px; color: #0f172a; font-weight: 600;">
+              <span style="font-family: monospace; color: #4f46e5;">${input.taskKey}</span> · ${input.title}
+            </div>
+            ${
+              input.dueDateLabel
+                ? `<div style="font-size: 12px; color: #64748b; margin-top: 6px;">Hạn chót: <strong style="color: #d97706;">${input.dueDateLabel}</strong></div>`
+                : ''
+            }
+          </div>
+          ${
+            input.url
+              ? `<div style="text-align: center; margin-top: 20px;">
+                  <a href="${input.url}" style="background-color: #4f46e5; color: #ffffff; padding: 10px 22px; font-size: 14px; font-weight: 600; text-decoration: none; border-radius: 8px; display: inline-block;">
+                    Mở công việc
+                  </a>
+                </div>`
+              : ''
+          }
+        </div>
+        <p style="color: #94a3b8; font-size: 12px; text-align: center; margin: 0;">
+          © 2026 Tasko. Email thông báo tự động.
+        </p>
+      </div>
+    `;
+
+    return this.sendHtmlMail({
+      to: input.to,
+      subject: `[Tasko] Bạn được giao việc [${input.taskKey}] ${input.title}`,
+      html: htmlContent,
+      logLabel: 'email giao việc',
+    });
   }
 }

@@ -502,20 +502,24 @@ export class TasksService {
     }
 
     if (this.notificationsService && saved.assignee_id && saved.assignee_id !== userId) {
-      this.notificationsService
-        .createNotification({
-          userId: saved.assignee_id,
-          type: NotificationType.ASSIGNED,
-          title: `Được giao việc: ${saved.task_key}`,
-          message: `Bạn vừa được giao công việc "${saved.title}".`,
-          data: {
-            projectId: project.id,
-            projectKey: project.key,
-            taskId: saved.id,
-            taskKey: saved.task_key,
-          },
-        })
-        .catch(() => undefined);
+      if (this.notificationsService.notifyTaskAssigned) {
+        this.notificationsService.notifyTaskAssigned(saved.id, userId).catch(() => undefined);
+      } else {
+        this.notificationsService
+          .createNotification({
+            userId: saved.assignee_id,
+            type: NotificationType.ASSIGNED,
+            title: `Được giao việc: ${saved.task_key}`,
+            message: `Bạn vừa được giao công việc "${saved.title}".`,
+            data: {
+              projectId: project.id,
+              projectKey: project.key,
+              taskId: saved.id,
+              taskKey: saved.task_key,
+            },
+          })
+          .catch(() => undefined);
+      }
     }
 
     const created = await this.getTaskById(saved.id);
@@ -785,6 +789,16 @@ export class TasksService {
     if (dto.dueDate !== undefined) task.due_date = dto.dueDate ? new Date(dto.dueDate) : null;
 
     await this.taskRepository.save(task);
+
+    if (
+      this.notificationsService?.notifyTaskAssigned &&
+      dto.assigneeId !== undefined &&
+      task.assignee_id &&
+      task.assignee_id !== previousAssigneeId &&
+      task.assignee_id !== userId
+    ) {
+      this.notificationsService.notifyTaskAssigned(task.id, userId).catch(() => undefined);
+    }
 
     if (
       this.notificationsService &&

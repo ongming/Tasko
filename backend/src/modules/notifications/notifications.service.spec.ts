@@ -36,7 +36,8 @@ describe('NotificationsService - Unit Tests', () => {
     };
 
     mailService = {
-      sendDueSoonDigestEmail: vi.fn().mockResolvedValue(undefined),
+      sendDueSoonDigestEmail: vi.fn().mockResolvedValue({ sent: true }),
+      sendTaskAssignedEmail: vi.fn().mockResolvedValue({ sent: true }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -133,6 +134,88 @@ describe('NotificationsService - Unit Tests', () => {
           dueDateLabel: `Hôm nay (${todayKey})`,
         }),
       ]),
+    );
+  });
+
+  it('checkAndNotifyDueSoonTasks hỗ trợ task quá hạn, force=true gửi lại email và đếm failedEmails khi SMTP lỗi', async () => {
+    const vnOffsetMs = 7 * 60 * 60 * 1000;
+    const nowVn = new Date(Date.now() + vnOffsetMs);
+    const todayKey = nowVn.toISOString().split('T')[0];
+    const yesterdayKey = new Date(nowVn.getTime() - 24 * 60 * 60 * 1000)
+      .toISOString()
+      .split('T')[0];
+
+    mockQb.getMany.mockResolvedValue([
+      {
+        id: 't-overdue',
+        task_key: 'PROJ-3',
+        title: 'Task quá hạn',
+        project_id: 'p1',
+        assignee_id: 'u1',
+        due_date: new Date(`${yesterdayKey}T00:00:00.000+07:00`),
+        assignee: { id: 'u1', email: 'u1@example.com', full_name: 'User One' },
+        project: { id: 'p1', key: 'PROJ', name: 'Project A', workspace: { slug: 'ws' } },
+      },
+    ]);
+
+    notificationRepo.find.mockResolvedValue([
+      {
+        id: 'old-2',
+        userId: 'u1',
+        type: NotificationType.DUE_SOON,
+        data: { taskId: 't-overdue', remindDate: todayKey },
+      },
+    ]);
+    mailService.sendDueSoonDigestEmail.mockResolvedValueOnce({
+      sent: false,
+      error: 'SMTP auth failed',
+    });
+
+    const res = await service.checkAndNotifyDueSoonTasks({ force: true });
+    expect(res.notifiedCount).toBe(0);
+    expect(res.emailedUsers).toBe(0);
+    expect(res.failedEmails).toBe(1);
+    expect(res.errors).toEqual(['u1@example.com: SMTP auth failed']);
+    expect(mailService.sendDueSoonDigestEmail).toHaveBeenCalledWith(
+      'u1@example.com',
+      'User One',
+      expect.arrayContaining([
+        expect.objectContaining({
+          taskKey: 'PROJ-3',
+          dueDateLabel: `Quá hạn (${yesterdayKey})`,
+        }),
+      ]),
+    );
+  });
+
+  it('notifyTaskAssigned tạo thông báo và gửi email cho người được giao việc', async () => {
+    taskRepo.findOne = vi.fn().mockResolvedValue({
+      id: 't-10',
+      task_key: 'PROJ-10',
+      title: 'Tích hợp Brevo',
+      project_id: 'p1',
+      assignee_id: 'u2',
+      due_date: new Date('2026-12-10T00:00:00.000+07:00'),
+      assignee: { id: 'u2', email: 'u2@example.com', full_name: 'User Two' },
+      project: { id: 'p1', key: 'PROJ', name: 'Project A', workspace: { slug: 'ws' } },
+    });
+
+    await service.notifyTaskAssigned('t-10', 'u1');
+
+    expect(notificationRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u2',
+        type: NotificationType.ASSIGNED,
+        title: 'Được giao việc: PROJ-10',
+      }),
+    );
+    expect(mailService.sendTaskAssignedEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'u2@example.com',
+        taskKey: 'PROJ-10',
+        title: 'Tích hợp Brevo',
+        projectName: 'Project A',
+      }),
     );
   });
 });

@@ -42,7 +42,9 @@ export class NotificationsController {
   }
 
   @Post('check-due-soon')
-  triggerDueSoonCheck() {
-    return this.notificationsService.checkAndNotifyDueSoonTasks();
+  triggerDueSoonCheck(@Query('force') force?: string) {
+    return this.notificationsService.checkAndNotifyDueSoonTasks({
+      force: force === 'true',
+    });
   }
 }

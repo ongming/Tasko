@@ -15,11 +15,14 @@ export const notificationService = {
     return api.patch<{ success: boolean }>('/notifications/read-all')
   },
 
-  async checkDueSoon(): Promise<{
+  async checkDueSoon(force = false): Promise<{
     checkedCount: number
     notifiedCount: number
     emailedUsers: number
+    failedEmails: number
+    errors: string[]
   }> {
-    return api.post('/notifications/check-due-soon')
+    const qs = force ? '?force=true' : ''
+    return api.post(`/notifications/check-due-soon${qs}`)
   },
 }

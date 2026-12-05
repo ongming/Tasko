@@ -98,17 +98,27 @@ export class NotificationsService {
   }
 
   /**
-   * Cron job chạy 07:00 sáng mỗi ngày (giờ VN) để nhắc task hết hạn hôm nay hoặc ngày mai
+   * Cron job chạy 07:00 sáng mỗi ngày (giờ VN) để nhắc task quá hạn, đến hạn hôm nay hoặc ngày mai
    */
   @Cron('0 7 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
-  async checkAndNotifyDueSoonTasks(): Promise<{
+  async checkAndNotifyDueSoonTasks(options?: { force?: boolean }): Promise<{
     checkedCount: number;
     notifiedCount: number;
     emailedUsers: number;
+    failedEmails: number;
+    errors: string[];
   }> {
     if (!this.taskRepository) {
-      return { checkedCount: 0, notifiedCount: 0, emailedUsers: 0 };
+      return {
+        checkedCount: 0,
+        notifiedCount: 0,
+        emailedUsers: 0,
+        failedEmails: 0,
+        errors: [],
+      };
     }
+
+    const force = Boolean(options?.force);
 
     // Tính ngày hôm nay và ngày mai theo UTC+7
     const vnOffsetMs = 7 * 60 * 60 * 1000;
@@ -127,16 +137,20 @@ export class NotificationsService {
       .leftJoinAndSelect('task.assignee', 'assignee')
       .leftJoinAndSelect('task.project', 'project')
       .leftJoinAndSelect('project.workspace', 'workspace')
-      .where('task.due_date BETWEEN :start AND :end', {
-        start: todayStartUtc,
-        end: tomorrowEndUtc,
-      })
+      .where('task.due_date IS NOT NULL')
+      .andWhere('task.due_date <= :end', { end: tomorrowEndUtc })
       .andWhere('task.assignee_id IS NOT NULL')
       .andWhere('status.category != :done', { done: StatusCategory.DONE })
       .getMany();
 
     if (tasks.length === 0) {
-      return { checkedCount: 0, notifiedCount: 0, emailedUsers: 0 };
+      return {
+        checkedCount: 0,
+        notifiedCount: 0,
+        emailedUsers: 0,
+        failedEmails: 0,
+        errors: [],
+      };
     }
 
     // Lấy các thông báo DUE_SOON đã tạo hôm nay để tránh gửi trùng
@@ -177,34 +191,42 @@ export class NotificationsService {
     for (const t of tasks) {
       if (!t.assignee_id || !t.assignee) continue;
       const dedupKey = `${t.assignee_id}:${t.id}`;
-      if (sentSet.has(dedupKey)) continue;
+      const alreadySentToday = sentSet.has(dedupKey);
+      if (alreadySentToday && !force) continue;
 
       const workspaceSlug = t.project?.workspace?.slug;
       const projectKey = t.project?.key;
       const dueVnKey = t.due_date
         ? new Date(new Date(t.due_date).getTime() + vnOffsetMs).toISOString().split('T')[0]
         : tomorrowKey;
+      const isOverdue = dueVnKey < todayKey;
       const isDueToday = dueVnKey === todayKey;
 
-      await this.createNotification({
-        userId: t.assignee_id,
-        type: NotificationType.DUE_SOON,
-        title: isDueToday
-          ? `Đến hạn hôm nay: ${t.task_key}`
-          : `Sắp hết hạn: ${t.task_key}`,
-        message: isDueToday
-          ? `Công việc "${t.title}" sẽ hết hạn trong hôm nay (${todayKey}).`
-          : `Công việc "${t.title}" sẽ đến hạn vào ngày mai (${tomorrowKey}).`,
-        data: {
-          workspaceSlug,
-          projectId: t.project_id,
-          projectKey,
-          taskId: t.id,
-          taskKey: t.task_key,
-          remindDate: todayKey,
-        },
-      });
-      notifiedCount++;
+      if (!alreadySentToday) {
+        await this.createNotification({
+          userId: t.assignee_id,
+          type: NotificationType.DUE_SOON,
+          title: isOverdue
+            ? `Quá hạn: ${t.task_key}`
+            : isDueToday
+              ? `Đến hạn hôm nay: ${t.task_key}`
+              : `Sắp hết hạn: ${t.task_key}`,
+          message: isOverdue
+            ? `Công việc "${t.title}" đã quá hạn (${dueVnKey}).`
+            : isDueToday
+              ? `Công việc "${t.title}" sẽ hết hạn trong hôm nay (${todayKey}).`
+              : `Công việc "${t.title}" sẽ đến hạn vào ngày mai (${tomorrowKey}).`,
+          data: {
+            workspaceSlug,
+            projectId: t.project_id,
+            projectKey,
+            taskId: t.id,
+            taskKey: t.task_key,
+            remindDate: todayKey,
+          },
+        });
+        notifiedCount++;
+      }
 
       if (t.assignee.email) {
         const entry = digestMap.get(t.assignee_id) ?? {
@@ -220,7 +242,11 @@ export class NotificationsService {
           taskKey: t.task_key,
           title: t.title,
           projectName: t.project?.name || projectKey || 'Dự án',
-          dueDateLabel: isDueToday ? `Hôm nay (${todayKey})` : `Ngày mai (${tomorrowKey})`,
+          dueDateLabel: isOverdue
+            ? `Quá hạn (${dueVnKey})`
+            : isDueToday
+              ? `Hôm nay (${todayKey})`
+              : `Ngày mai (${tomorrowKey})`,
           url: taskUrl,
         });
         digestMap.set(t.assignee_id, entry);
@@ -228,25 +254,94 @@ export class NotificationsService {
     }
 
     let emailedUsers = 0;
+    let failedEmails = 0;
+    const errors: string[] = [];
+
     if (this.mailService && digestMap.size > 0) {
       for (const digest of digestMap.values()) {
-        await this.mailService.sendDueSoonDigestEmail(
+        const result = await this.mailService.sendDueSoonDigestEmail(
           digest.email,
           digest.name,
           digest.items,
         );
-        emailedUsers++;
+        if (result?.sent !== false) {
+          emailedUsers++;
+        } else {
+          failedEmails++;
+          if (result.error) {
+            errors.push(`${digest.email}: ${result.error}`);
+          }
+        }
       }
     }
 
     this.logger.log(
-      `Kiểm tra nhắc hạn (${tomorrowKey}): ${tasks.length} task đến hạn, tạo ${notifiedCount} thông báo, gửi ${emailedUsers} email.`,
+      `Kiểm tra nhắc hạn (${todayKey}..${tomorrowKey}): ${tasks.length} task, tạo ${notifiedCount} thông báo, gửi ${emailedUsers} email thành công, ${failedEmails} lỗi.`,
     );
 
     return {
       checkedCount: tasks.length,
       notifiedCount,
       emailedUsers,
+      failedEmails,
+      errors,
     };
+  }
+
+  /**
+   * Tạo thông báo chuông + gửi email khi giao công việc cho thành viên khác
+   */
+  async notifyTaskAssigned(taskId: string, actorUserId: string): Promise<void> {
+    if (!this.taskRepository) return;
+
+    const task = await this.taskRepository.findOne({
+      where: { id: taskId },
+      relations: {
+        assignee: true,
+        project: { workspace: true },
+      },
+    });
+    if (!task || !task.assignee_id || task.assignee_id === actorUserId) return;
+
+    const workspaceSlug = task.project?.workspace?.slug;
+    const projectKey = task.project?.key;
+
+    await this.createNotification({
+      userId: task.assignee_id,
+      type: NotificationType.ASSIGNED,
+      title: `Được giao việc: ${task.task_key}`,
+      message: `Bạn vừa được giao công việc "${task.title}".`,
+      data: {
+        workspaceSlug,
+        projectId: task.project_id,
+        projectKey,
+        taskId: task.id,
+        taskKey: task.task_key,
+      },
+    });
+
+    if (this.mailService && task.assignee?.email) {
+      const frontendUrl =
+        this.configService?.get<string>('FRONTEND_URL', 'http://localhost:5173') ||
+        'http://localhost:5173';
+      const url =
+        workspaceSlug && projectKey
+          ? `${frontendUrl}/${workspaceSlug}/${projectKey}/board?taskId=${task.id}`
+          : undefined;
+      const vnOffsetMs = 7 * 60 * 60 * 1000;
+      const dueDateLabel = task.due_date
+        ? new Date(new Date(task.due_date).getTime() + vnOffsetMs).toISOString().split('T')[0]
+        : undefined;
+
+      await this.mailService.sendTaskAssignedEmail({
+        to: task.assignee.email,
+        assigneeName: task.assignee.full_name || task.assignee.email,
+        taskKey: task.task_key,
+        title: task.title,
+        projectName: task.project?.name || projectKey || 'Dự án',
+        dueDateLabel,
+        url,
+      });
+    }
   }
 }

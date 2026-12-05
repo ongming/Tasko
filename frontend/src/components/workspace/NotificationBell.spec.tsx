@@ -9,6 +9,7 @@ vi.mock('@/services/notificationService', () => ({
     getNotifications: vi.fn(),
     markAsRead: vi.fn().mockResolvedValue({}),
     markAllAsRead: vi.fn().mockResolvedValue({ success: true }),
+    checkDueSoon: vi.fn(),
   },
 }))
 
@@ -68,6 +69,31 @@ describe('NotificationBell - Component Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Đọc tất cả/i }))
     await waitFor(() => {
       expect(notificationService.markAllAsRead).toHaveBeenCalled()
+    })
+  })
+
+  it('nút Kiểm tra hạn gọi checkDueSoon(true) và hiển thị kết quả gửi email', async () => {
+    vi.mocked(notificationService.checkDueSoon).mockResolvedValue({
+      checkedCount: 2,
+      notifiedCount: 1,
+      emailedUsers: 1,
+      failedEmails: 0,
+      errors: [],
+    })
+
+    render(
+      <MemoryRouter>
+        <NotificationBell />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem thông báo' }))
+    const checkBtn = await screen.findByRole('button', { name: /Kiểm tra hạn/i })
+    fireEvent.click(checkBtn)
+
+    await waitFor(() => {
+      expect(notificationService.checkDueSoon).toHaveBeenCalledWith(true)
+      expect(screen.getByText(/Đã kiểm tra 2 việc, gửi 1 email nhắc hạn/i)).toBeInTheDocument()
     })
   })
 })
