@@ -58,10 +58,10 @@ describe('SprintsController - Unit Tests', () => {
     expect(res).toEqual(mockCreated);
   });
 
-  it('gọi sprintsService.deleteSprint', async () => {
+  it('gọi sprintsService.deleteSprint với userId, sprintId và projectId', async () => {
     vi.mocked(service.deleteSprint!).mockResolvedValue({ success: true } as any);
-    const res = await controller.deleteSprint(mockUserId, mockSprintId);
-    expect(service.deleteSprint).toHaveBeenCalledWith(mockUserId, mockSprintId);
+    const res = await controller.deleteSprint(mockUserId, mockProjectId, mockSprintId);
+    expect(service.deleteSprint).toHaveBeenCalledWith(mockUserId, mockSprintId, mockProjectId);
     expect(res).toEqual({ success: true });
   });
 });

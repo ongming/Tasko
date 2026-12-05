@@ -48,38 +48,42 @@ export class SprintsController {
   @RequirePermission('SPRINT_MANAGE')
   async updateSprint(
     @CurrentUser('id') userId: string,
+    @Param('projectId') projectId: string,
     @Param('sprintId') sprintId: string,
     @Body() dto: UpdateSprintDto,
   ) {
-    return this.sprintsService.updateSprint(userId, sprintId, dto);
+    return this.sprintsService.updateSprint(userId, sprintId, dto, projectId);
   }
 
   @Post(':sprintId/start')
   @RequirePermission('SPRINT_MANAGE')
   async startSprint(
     @CurrentUser('id') userId: string,
+    @Param('projectId') projectId: string,
     @Param('sprintId') sprintId: string,
     @Body() dto: StartSprintDto,
   ) {
-    return this.sprintsService.startSprint(userId, sprintId, dto);
+    return this.sprintsService.startSprint(userId, sprintId, dto, projectId);
   }
 
   @Post(':sprintId/complete')
   @RequirePermission('SPRINT_MANAGE')
   async completeSprint(
     @CurrentUser('id') userId: string,
+    @Param('projectId') projectId: string,
     @Param('sprintId') sprintId: string,
     @Body() dto: CompleteSprintDto,
   ) {
-    return this.sprintsService.completeSprint(userId, sprintId, dto);
+    return this.sprintsService.completeSprint(userId, sprintId, dto, projectId);
   }
 
   @Delete(':sprintId')
   @RequirePermission('SPRINT_MANAGE')
   async deleteSprint(
     @CurrentUser('id') userId: string,
+    @Param('projectId') projectId: string,
     @Param('sprintId') sprintId: string,
   ) {
-    return this.sprintsService.deleteSprint(userId, sprintId);
+    return this.sprintsService.deleteSprint(userId, sprintId, projectId);
   }
 }

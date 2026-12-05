@@ -58,19 +58,19 @@ describe('TasksController - Unit Tests', () => {
     expect(res).toEqual(mockCreated);
   });
 
-  it('gọi tasksService.getTaskById với taskId', async () => {
+  it('gọi tasksService.getTaskById với taskId và projectId', async () => {
     const mockTask = { id: mockTaskId, title: 'Task 1' } as any;
     vi.mocked(service.getTaskById!).mockResolvedValue(mockTask);
 
-    const res = await controller.getTaskById(mockTaskId);
-    expect(service.getTaskById).toHaveBeenCalledWith(mockTaskId);
+    const res = await controller.getTaskById(mockProjectId, mockTaskId);
+    expect(service.getTaskById).toHaveBeenCalledWith(mockTaskId, mockProjectId);
     expect(res).toEqual(mockTask);
   });
 
-  it('gọi tasksService.deleteTask', async () => {
+  it('gọi tasksService.deleteTask với userId, taskId và projectId', async () => {
     vi.mocked(service.deleteTask!).mockResolvedValue({ success: true } as any);
-    const res = await controller.deleteTask(mockUserId, mockTaskId);
-    expect(service.deleteTask).toHaveBeenCalledWith(mockUserId, mockTaskId);
+    const res = await controller.deleteTask(mockUserId, mockProjectId, mockTaskId);
+    expect(service.deleteTask).toHaveBeenCalledWith(mockUserId, mockTaskId, mockProjectId);
     expect(res).toEqual({ success: true });
   });
 });

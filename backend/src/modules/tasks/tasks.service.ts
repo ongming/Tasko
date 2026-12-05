@@ -82,6 +82,14 @@ export class TasksService {
     return this.projectRepository.findOne({ where: { id: identifier } });
   }
 
+  private async assertTaskInProject(task: Task, projectIdentifier?: string): Promise<void> {
+    if (!projectIdentifier || task.project_id === projectIdentifier) return;
+    const project = await this.findProjectEntity(projectIdentifier);
+    if (!project || task.project_id !== project.id) {
+      throw new NotFoundException('Công việc không tồn tại trong dự án này!');
+    }
+  }
+
   private isBackwardStatusMove(fromStatus?: Status | null, toStatus?: Status | null): boolean {
     if (!fromStatus || !toStatus) return false;
     const fromOrder = STATUS_CATEGORY_ORDER[fromStatus.category] ?? 1;
@@ -530,7 +538,7 @@ export class TasksService {
     return created;
   }
 
-  async getTaskById(taskId: string) {
+  async getTaskById(taskId: string, projectIdentifier?: string) {
     const t = await this.taskRepository.findOne({
       where: { id: taskId },
       relations: {
@@ -556,6 +564,7 @@ export class TasksService {
     if (!t) {
       throw new NotFoundException('Công việc không tồn tại!');
     }
+    await this.assertTaskInProject(t, projectIdentifier);
 
     const customFieldValues = await this.customFieldValueRepository.find({
       where: { taskId: t.id },
@@ -676,7 +685,12 @@ export class TasksService {
     };
   }
 
-  async updateTask(userId: string, taskId: string, dto: UpdateTaskDto) {
+  async updateTask(
+    userId: string,
+    taskId: string,
+    dto: UpdateTaskDto,
+    projectIdentifier?: string,
+  ) {
     const task = await this.taskRepository.findOne({
       where: { id: taskId },
       relations: { status: true, type: true },
@@ -684,6 +698,7 @@ export class TasksService {
     if (!task) {
       throw new NotFoundException('Công việc không tồn tại!');
     }
+    await this.assertTaskInProject(task, projectIdentifier);
 
     const previousAssigneeId = task.assignee_id;
     const previousStatusCategory = task.status?.category;
@@ -1020,7 +1035,7 @@ export class TasksService {
     return false;
   }
 
-  async deleteTask(userId: string, taskId: string) {
+  async deleteTask(userId: string, taskId: string, projectIdentifier?: string) {
     const task = await this.taskRepository.findOne({
       where: { id: taskId },
       relations: { subtasks: true },
@@ -1028,6 +1043,7 @@ export class TasksService {
     if (!task) {
       throw new NotFoundException('Công việc không tồn tại!');
     }
+    await this.assertTaskInProject(task, projectIdentifier);
 
     // Chỉ người tạo công việc hoặc Chủ dự án / Quản trị viên mới được xóa công việc
     if (
@@ -1041,9 +1057,6 @@ export class TasksService {
         );
       }
     }
-
-    const previousAssigneeId = task.assignee_id;
-    const previousStatusCategory = task.status?.category;
 
     // Xóa mềm cả subtasks con trong Transaction
     const hasTransaction = Boolean(this.taskRepository.manager?.transaction);

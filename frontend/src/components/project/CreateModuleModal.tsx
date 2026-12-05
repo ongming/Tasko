@@ -56,9 +56,9 @@ export const CreateModuleModal: React.FC<CreateModuleModalProps> = ({
       setDueDate('')
       onClose()
       onModuleCreated?.(created)
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMessage(
-        err?.response?.data?.message || err?.message || 'Không thể tạo Module mới!',
+        err instanceof Error && err.message ? err.message : 'Không thể tạo Module mới!',
       )
     } finally {
       setIsSubmitting(false)

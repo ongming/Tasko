@@ -168,6 +168,7 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
   const [activeMenuProject, setActiveMenuProject] = useState<Project | null>(null)
   const [projectMenuCoords, setProjectMenuCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
+  const [deleteProjectError, setDeleteProjectError] = useState<string | null>(null)
   const [isDeletingProject, setIsDeletingProject] = useState(false)
   const projectMenuRef = useRef<HTMLDivElement>(null)
   const deleteModalRef = useRef<HTMLDivElement>(null)
@@ -436,6 +437,7 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
     if (!projectToDelete) return
     try {
       setIsDeletingProject(true)
+      setDeleteProjectError(null)
       await projectService.deleteProject(projectToDelete.id)
 
       // Cập nhật danh sách dự án trong state
@@ -474,7 +476,9 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
       setProjectToDelete(null)
     } catch (err) {
       console.error('Failed to delete project:', err)
-      alert('Không thể xóa dự án. Vui lòng thử lại sau.')
+      setDeleteProjectError(
+        err instanceof Error ? err.message : 'Không thể xóa dự án. Vui lòng thử lại sau.',
+      )
     } finally {
       setIsDeletingProject(false)
     }
@@ -980,6 +984,7 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
             <button
               type="button"
               onClick={() => {
+                setDeleteProjectError(null)
                 setProjectToDelete(activeMenuProject)
                 setActiveMenuProject(null)
               }}
@@ -1013,10 +1018,22 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
                 </div>
               </div>
 
+              {deleteProjectError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-rose-200/80 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                >
+                  {deleteProjectError}
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setProjectToDelete(null)}
+                  onClick={() => {
+                    setDeleteProjectError(null)
+                    setProjectToDelete(null)
+                  }}
                   disabled={isDeletingProject}
                   className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
                 >

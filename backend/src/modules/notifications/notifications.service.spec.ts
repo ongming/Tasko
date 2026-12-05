@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotificationsService } from './notifications.service.js';
 import { Notification, NotificationType } from './entities/notification.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
-import { MailService } from '../mail/mail.service.js';
+import { MAIL_SERVICE } from '../mail/interfaces/mail-service.interface.js';
 
 describe('NotificationsService - Unit Tests', () => {
   let service: NotificationsService;
@@ -45,7 +45,7 @@ describe('NotificationsService - Unit Tests', () => {
         NotificationsService,
         { provide: getRepositoryToken(Notification), useValue: notificationRepo },
         { provide: getRepositoryToken(Task), useValue: taskRepo },
-        { provide: MailService, useValue: mailService },
+        { provide: MAIL_SERVICE, useValue: mailService },
         { provide: ConfigService, useValue: { get: vi.fn(() => 'http://localhost:5173') } },
       ],
     }).compile();
@@ -171,7 +171,8 @@ describe('NotificationsService - Unit Tests', () => {
       error: 'SMTP auth failed',
     });
 
-    const res = await service.checkAndNotifyDueSoonTasks({ force: true });
+    const res = await service.checkAndNotifyDueSoonTasks({ force: true, userId: 'u1' });
+    expect(mockQb.andWhere).toHaveBeenCalledWith('task.assignee_id = :userId', { userId: 'u1' });
     expect(res.notifiedCount).toBe(0);
     expect(res.emailedUsers).toBe(0);
     expect(res.failedEmails).toBe(1);

@@ -21,6 +21,7 @@ import {
   type AiProjectSetupSuggestion,
   type IAiService,
 } from './interfaces/ai-service.interface.js';
+import { SuggestProjectSetupDto } from './dto/suggest-project-setup.dto.js';
 
 @Controller('ai-project-setup')
 @UseGuards(JwtAuthGuard)
@@ -44,7 +45,7 @@ export class AiProjectSetupController {
   )
   async suggestProjectSetup(
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body() body: { projectName?: string; prompt?: string },
+    @Body() body: SuggestProjectSetupDto,
   ): Promise<AiProjectSetupSuggestion> {
     const projectName = typeof body?.projectName === 'string' ? body.projectName.trim() : '';
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';

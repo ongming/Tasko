@@ -303,13 +303,13 @@ export function useKanbanBoard(projectParam: string) {
           } else {
             setWarningMessage(null)
           }
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.error('Failed to persist task position:', err)
           setAllTasks(pristineTasks)
           const detailMsg =
-            err?.response?.data?.message ||
-            err?.message ||
-            'Không thể di chuyển công việc theo quy trình hiện tại!'
+            err instanceof Error && err.message
+              ? err.message
+              : 'Không thể di chuyển công việc theo quy trình hiện tại!'
           setErrorMessage(detailMsg)
           setTimeout(() => setErrorMessage(null), 6000)
         }
@@ -349,9 +349,9 @@ export function useKanbanBoard(projectParam: string) {
       setQuickTaskTitle('')
       setQuickAddColumnId(null)
       await loadTasksForBoard()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to quick add task:', err)
-      const msg = err?.response?.data?.message || err?.message || 'Không thể tạo công việc'
+      const msg = err instanceof Error && err.message ? err.message : 'Không thể tạo công việc'
       setErrorMessage(msg)
       setTimeout(() => setErrorMessage(null), 5000)
     } finally {

@@ -192,15 +192,30 @@ export function useBacklogBoard(projectParam: string) {
     }
   }
 
-  const handleDeleteSprint = async (sprintId: string) => {
-    if (!confirm('Bạn có chắc chắn muốn xóa Sprint này? Toàn bộ công việc sẽ được chuyển về Backlog.')) {
-      return
-    }
+  const [sprintToDeleteId, setSprintToDeleteId] = useState<string | null>(null)
+  const [isDeletingSprint, setIsDeletingSprint] = useState(false)
+  const [deleteSprintError, setDeleteSprintError] = useState<string | null>(null)
+
+  const handleDeleteSprint = (sprintId: string) => {
+    setDeleteSprintError(null)
+    setSprintToDeleteId(sprintId)
+  }
+
+  const handleConfirmDeleteSprint = async () => {
+    if (!sprintToDeleteId) return
     try {
-      await sprintService.deleteSprint(projectParam, sprintId)
+      setIsDeletingSprint(true)
+      setDeleteSprintError(null)
+      await sprintService.deleteSprint(projectParam, sprintToDeleteId)
+      setSprintToDeleteId(null)
       await loadData()
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Failed to delete sprint:', err)
+      setDeleteSprintError(
+        err instanceof Error ? err.message : 'Không thể xóa Sprint. Vui lòng thử lại.',
+      )
+    } finally {
+      setIsDeletingSprint(false)
     }
   }
 
@@ -442,6 +457,11 @@ export function useBacklogBoard(projectParam: string) {
     handleOpenEditSprintModal,
     handleConfirmCreateSprint,
     handleDeleteSprint,
+    sprintToDeleteId,
+    setSprintToDeleteId,
+    isDeletingSprint,
+    deleteSprintError,
+    handleConfirmDeleteSprint,
     handleStartSprint,
     handleCompleteSprint,
     handleMoveTask,

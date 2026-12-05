@@ -715,5 +715,22 @@ describe('TasksService - Unit Tests', () => {
         }),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('chặn IDOR khi truy cập/xóa task thuộc dự án khác với projectIdentifier trên URL', async () => {
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: mockTaskId,
+        project_id: 'other-project-uuid',
+        reporter_id: 'user-1',
+        subtasks: [],
+      } as any);
+      vi.mocked(projectRepo.findOne!).mockResolvedValueOnce({
+        id: mockProjectId,
+        key: 'PROJ',
+      } as any);
+
+      await expect(
+        service.deleteTask('user-1', mockTaskId, mockProjectId),
+      ).rejects.toThrow(NotFoundException);
+    });
   });
 });

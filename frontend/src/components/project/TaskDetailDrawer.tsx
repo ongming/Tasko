@@ -24,6 +24,7 @@ import { taskService } from '@/services/taskService'
 import { projectService } from '@/services/projectService'
 import { sprintService } from '@/services/sprintService'
 import { Select } from '@/components/ui/Select'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TaskAttachmentsSection } from '@/components/project/TaskAttachmentsSection'
 import { TaskCommentsSection } from '@/components/project/TaskCommentsSection'
 import { CreateModuleModal } from '@/components/project/CreateModuleModal'
@@ -222,10 +223,10 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       setCfValues(cfMap)
       setTaskLabelIds(Array.isArray(data.labels) ? data.labels.map((l) => l.id) : [])
       setIsLabelPickerOpen(false)
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load task details:', err)
       setErrorMessage(
-        err?.response?.data?.message || err?.message || 'Không thể tải thông tin công việc',
+        err instanceof Error && err.message ? err.message : 'Không thể tải thông tin công việc',
       )
     } finally {
       setIsLoading(false)
@@ -258,9 +259,9 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       if (onTaskUpdated) {
         await onTaskUpdated()
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to update task field:', err)
-      const msg = err?.response?.data?.message || err?.message || 'Không thể lưu thay đổi'
+      const msg = err instanceof Error && err.message ? err.message : 'Không thể lưu thay đổi'
       setErrorMessage(msg)
       // Rollback form states to current task values
       if (patch.statusId !== undefined) setStatusId(task.statusId)
@@ -292,9 +293,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       if (onTaskUpdated) {
         await onTaskUpdated()
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to update custom field:', err)
-      setErrorMessage(err?.response?.data?.message || 'Không thể lưu trường tùy chỉnh')
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : 'Không thể lưu trường tùy chỉnh',
+      )
     } finally {
       setIsSaving(false)
     }
@@ -319,9 +322,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       if (onTaskUpdated) {
         await onTaskUpdated()
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to create subtask:', err)
-      setErrorMessage(err?.response?.data?.message || 'Không thể thêm công việc con')
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : 'Không thể thêm công việc con',
+      )
     } finally {
       setIsAddingSubtask(false)
     }
@@ -337,33 +342,37 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       if (onTaskUpdated) {
         await onTaskUpdated()
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to delete subtask:', err)
-      setErrorMessage(err?.response?.data?.message || 'Không thể xóa công việc con')
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : 'Không thể xóa công việc con',
+      )
     }
   }
 
   // Xóa Task chính
-  const handleDeleteTask = async () => {
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
+
+  const handleDeleteTask = () => {
     if (!task || !projectIdOrKey) return
-    if (
-      !confirm(
-        `Bạn có chắc chắn muốn xóa công việc ${task.taskKey}? Toàn bộ subtasks liên quan cũng sẽ được lưu trữ.`,
-      )
-    ) {
-      return
-    }
+    setIsDeleteConfirmOpen(true)
+  }
+
+  const handleConfirmDeleteTask = async () => {
+    if (!task || !projectIdOrKey) return
     try {
       setIsSaving(true)
       await taskService.deleteProjectTask(projectIdOrKey, task.id)
+      setIsDeleteConfirmOpen(false)
       onClose()
       if (onTaskDeleted) {
         await onTaskDeleted()
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to delete task:', err)
-      setErrorMessage(err?.response?.data?.message || 'Không thể xóa công việc')
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể xóa công việc')
       setIsSaving(false)
+      setIsDeleteConfirmOpen(false)
     }
   }
 
@@ -692,9 +701,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                     setNewModuleTaskTitle('')
                     await loadTaskDetail(task.id)
                     if (onTaskUpdated) onTaskUpdated()
-                  } catch (err: any) {
+                  } catch (err: unknown) {
                     setErrorMessage(
-                      err?.response?.data?.message || err?.message || 'Không thể thêm công việc vào Module',
+                      err instanceof Error && err.message
+                        ? err.message
+                        : 'Không thể thêm công việc vào Module',
                     )
                   } finally {
                     setIsAddingModuleTask(false)
@@ -1103,8 +1114,12 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                                 setTaskLabelIds(nextIds)
                                 setNewLabelName('')
                                 await handleUpdateField({ labelIds: nextIds })
-                              } catch (err: any) {
-                                setErrorMessage(err?.message || 'Không thể tạo nhãn mới')
+                              } catch (err: unknown) {
+                                setErrorMessage(
+                                  err instanceof Error && err.message
+                                    ? err.message
+                                    : 'Không thể tạo nhãn mới',
+                                )
                               } finally {
                                 setIsCreatingLabel(false)
                               }
@@ -1365,6 +1380,21 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
           setModuleId(created.id)
           handleUpdateField({ moduleId: created.id })
         }}
+      />
+
+      <ConfirmDialog
+        isOpen={isDeleteConfirmOpen}
+        title="Xác nhận xóa công việc"
+        description={
+          <>
+            Bạn có chắc chắn muốn xóa công việc{' '}
+            <span className="font-semibold text-slate-800">{task?.taskKey}</span>? Toàn bộ subtasks
+            liên quan cũng sẽ được lưu trữ.
+          </>
+        }
+        isLoading={isSaving}
+        onConfirm={handleConfirmDeleteTask}
+        onCancel={() => setIsDeleteConfirmOpen(false)}
       />
     </div>
   )

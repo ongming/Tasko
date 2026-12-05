@@ -19,7 +19,15 @@ import { ProjectMember } from '../projects/entities/project-member.entity.js';
 @WebSocketGateway({
   namespace: '/realtime',
   cors: {
-    origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    origin: Array.from(
+      new Set(
+        [
+          process.env.FRONTEND_URL,
+          'http://localhost:5173',
+          'http://127.0.0.1:5173',
+        ].filter((u): u is string => Boolean(u)),
+      ),
+    ),
     credentials: true,
   },
 })

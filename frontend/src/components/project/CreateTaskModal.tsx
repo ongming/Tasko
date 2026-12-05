@@ -179,10 +179,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       if (onTaskCreated) {
         onTaskCreated(created)
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to create task:', err)
       setErrorMessage(
-        err?.response?.data?.message || err?.message || 'Không thể tạo công việc. Vui lòng thử lại!',
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể tạo công việc. Vui lòng thử lại!',
       )
     } finally {
       setIsSubmitting(false)

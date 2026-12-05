@@ -90,9 +90,12 @@ export const StartSprintModal: React.FC<StartSprintModalProps> = ({
         endDate: new Date(endDate).toISOString(),
       })
       onClose()
-    } catch (err: any) {
-      const msg = err.response?.data?.message || 'Không thể bắt đầu Sprint. Vui lòng thử lại.'
-      setError(Array.isArray(msg) ? msg.join(', ') : msg)
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể bắt đầu Sprint. Vui lòng thử lại.',
+      )
     } finally {
       setIsSubmitting(false)
     }

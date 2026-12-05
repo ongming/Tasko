@@ -44,6 +44,20 @@ export class SprintsService {
     return this.projectRepository.findOne({ where: { id: identifier } });
   }
 
+  private async findSprintInProject(sprintId: string, projectIdentifier?: string): Promise<Sprint> {
+    const sprint = await this.sprintRepository.findOne({ where: { id: sprintId } });
+    if (!sprint) {
+      throw new NotFoundException('Sprint không tồn tại!');
+    }
+    if (projectIdentifier && sprint.project_id !== projectIdentifier) {
+      const project = await this.findProjectEntity(projectIdentifier);
+      if (!project || sprint.project_id !== project.id) {
+        throw new NotFoundException('Sprint không tồn tại trong dự án này!');
+      }
+    }
+    return sprint;
+  }
+
   async getSprints(identifier: string) {
     const project = await this.findProjectEntity(identifier);
     if (!project) {
@@ -113,11 +127,13 @@ export class SprintsService {
     return saved;
   }
 
-  async updateSprint(userId: string, sprintId: string, dto: UpdateSprintDto) {
-    const sprint = await this.sprintRepository.findOne({ where: { id: sprintId } });
-    if (!sprint) {
-      throw new NotFoundException('Sprint không tồn tại!');
-    }
+  async updateSprint(
+    userId: string,
+    sprintId: string,
+    dto: UpdateSprintDto,
+    projectIdentifier?: string,
+  ) {
+    const sprint = await this.findSprintInProject(sprintId, projectIdentifier);
 
     if (dto.name !== undefined) sprint.name = dto.name.trim();
     if (dto.goal !== undefined) sprint.goal = dto.goal ? dto.goal.trim() : null;
@@ -135,11 +151,13 @@ export class SprintsService {
     return saved;
   }
 
-  async startSprint(userId: string, sprintId: string, dto: StartSprintDto) {
-    const sprint = await this.sprintRepository.findOne({ where: { id: sprintId } });
-    if (!sprint) {
-      throw new NotFoundException('Sprint không tồn tại!');
-    }
+  async startSprint(
+    userId: string,
+    sprintId: string,
+    dto: StartSprintDto,
+    projectIdentifier?: string,
+  ) {
+    const sprint = await this.findSprintInProject(sprintId, projectIdentifier);
 
     const activeSprint = await this.sprintRepository.findOne({
       where: { project_id: sprint.project_id, status: SprintStatus.ACTIVE },
@@ -175,10 +193,20 @@ export class SprintsService {
     return saved;
   }
 
-  async completeSprint(userId: string, sprintId: string, dto: CompleteSprintDto) {
-    const sprint = await this.sprintRepository.findOne({ where: { id: sprintId } });
-    if (!sprint) {
-      throw new NotFoundException('Sprint không tồn tại!');
+  async completeSprint(
+    userId: string,
+    sprintId: string,
+    dto: CompleteSprintDto,
+    projectIdentifier?: string,
+  ) {
+    const sprint = await this.findSprintInProject(sprintId, projectIdentifier);
+    if (dto.targetSprintId) {
+      const targetSprint = await this.sprintRepository.findOne({
+        where: { id: dto.targetSprintId },
+      });
+      if (!targetSprint || targetSprint.project_id !== sprint.project_id) {
+        throw new BadRequestException('Sprint đích không hợp lệ trong dự án này!');
+      }
     }
 
     const execute = async (
@@ -236,11 +264,8 @@ export class SprintsService {
     return result;
   }
 
-  async deleteSprint(userId: string, sprintId: string) {
-    const sprint = await this.sprintRepository.findOne({ where: { id: sprintId } });
-    if (!sprint) {
-      throw new NotFoundException('Sprint không tồn tại!');
-    }
+  async deleteSprint(userId: string, sprintId: string, projectIdentifier?: string) {
+    const sprint = await this.findSprintInProject(sprintId, projectIdentifier);
 
     await this.taskRepository.update({ sprint_id: sprint.id }, { sprint_id: null });
     await this.sprintRepository.remove(sprint);

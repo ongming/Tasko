@@ -60,18 +60,22 @@ export class TasksController {
 
   @Get(':taskId')
   @RequirePermission('PROJECT_VIEW_ONLY')
-  async getTaskById(@Param('taskId') taskId: string) {
-    return this.tasksService.getTaskById(taskId);
+  async getTaskById(
+    @Param('projectId') projectId: string,
+    @Param('taskId') taskId: string,
+  ) {
+    return this.tasksService.getTaskById(taskId, projectId);
   }
 
   @Patch(':taskId')
   @RequirePermission('TASK_WRITE')
   async updateTask(
     @CurrentUser('id') userId: string,
+    @Param('projectId') projectId: string,
     @Param('taskId') taskId: string,
     @Body() dto: UpdateTaskDto,
   ) {
-    return this.tasksService.updateTask(userId, taskId, dto);
+    return this.tasksService.updateTask(userId, taskId, dto, projectId);
   }
 
   @Patch(':taskId/move')
@@ -89,8 +93,9 @@ export class TasksController {
   @RequirePermission('TASK_WRITE')
   async deleteTask(
     @CurrentUser('id') userId: string,
+    @Param('projectId') projectId: string,
     @Param('taskId') taskId: string,
   ) {
-    return this.tasksService.deleteTask(userId, taskId);
+    return this.tasksService.deleteTask(userId, taskId, projectId);
   }
 }

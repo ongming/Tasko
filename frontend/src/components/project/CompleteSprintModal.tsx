@@ -35,9 +35,12 @@ export const CompleteSprintModal: React.FC<CompleteSprintModalProps> = ({
       const dest = targetSprintId === 'backlog' ? null : targetSprintId
       await onComplete(dest)
       onClose()
-    } catch (err: any) {
-      const msg = err.response?.data?.message || 'Không thể hoàn thành Sprint. Vui lòng thử lại.'
-      setError(Array.isArray(msg) ? msg.join(', ') : msg)
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể hoàn thành Sprint. Vui lòng thử lại.',
+      )
     } finally {
       setIsSubmitting(false)
     }

@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
@@ -10,7 +10,7 @@ import {
 } from './entities/notification.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
-import { MailService } from '../mail/mail.service.js';
+import { MAIL_SERVICE, type IMailService } from '../mail/interfaces/mail-service.interface.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 
 export interface CreateNotificationInput {
@@ -32,7 +32,8 @@ export class NotificationsService {
     @InjectRepository(Task)
     private readonly taskRepository?: Repository<Task>,
     @Optional()
-    private readonly mailService?: MailService,
+    @Inject(MAIL_SERVICE)
+    private readonly mailService?: IMailService,
     @Optional()
     private readonly configService?: ConfigService,
     @Optional()
@@ -101,7 +102,7 @@ export class NotificationsService {
    * Cron job chạy 07:00 sáng mỗi ngày (giờ VN) để nhắc task quá hạn, đến hạn hôm nay hoặc ngày mai
    */
   @Cron('0 7 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
-  async checkAndNotifyDueSoonTasks(options?: { force?: boolean }): Promise<{
+  async checkAndNotifyDueSoonTasks(options?: { force?: boolean; userId?: string }): Promise<{
     checkedCount: number;
     notifiedCount: number;
     emailedUsers: number;
@@ -131,7 +132,7 @@ export class NotificationsService {
     const todayStartUtc = new Date(`${todayKey}T00:00:00.000+07:00`);
     const tomorrowEndUtc = new Date(`${tomorrowKey}T23:59:59.999+07:00`);
 
-    const tasks = await this.taskRepository
+    const qb = this.taskRepository
       .createQueryBuilder('task')
       .leftJoinAndSelect('task.status', 'status')
       .leftJoinAndSelect('task.assignee', 'assignee')
@@ -140,8 +141,13 @@ export class NotificationsService {
       .where('task.due_date IS NOT NULL')
       .andWhere('task.due_date <= :end', { end: tomorrowEndUtc })
       .andWhere('task.assignee_id IS NOT NULL')
-      .andWhere('status.category != :done', { done: StatusCategory.DONE })
-      .getMany();
+      .andWhere('status.category != :done', { done: StatusCategory.DONE });
+
+    if (options?.userId) {
+      qb.andWhere('task.assignee_id = :userId', { userId: options.userId });
+    }
+
+    const tasks = await qb.getMany();
 
     if (tasks.length === 0) {
       return {

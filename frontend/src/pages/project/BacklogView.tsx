@@ -16,6 +16,7 @@ import { BacklogDroppableContainer } from '@/components/backlog/BacklogDroppable
 import { SprintSection } from '@/components/backlog/SprintSection'
 import { CreateSprintModal } from '@/components/backlog/CreateSprintModal'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useBacklogBoard } from '@/hooks/useBacklogBoard'
 import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import { useAuthStore } from '@/stores/authStore'
@@ -69,6 +70,11 @@ export function BacklogView() {
     setSelectedSprintToStart,
     selectedSprintToComplete,
     setSelectedSprintToComplete,
+    sprintToDeleteId,
+    setSprintToDeleteId,
+    isDeletingSprint,
+    deleteSprintError,
+    handleConfirmDeleteSprint,
     selectedTaskId,
     setSelectedTaskId,
     quickTitleBySection,
@@ -468,6 +474,16 @@ export function BacklogView() {
         sprint={selectedSprintToComplete}
         plannedSprints={plannedSprints}
         onComplete={handleCompleteSprint}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(sprintToDeleteId)}
+        title="Xác nhận xóa Sprint"
+        description="Bạn có chắc chắn muốn xóa Sprint này? Toàn bộ công việc bên trong sẽ được chuyển về Backlog."
+        isLoading={isDeletingSprint}
+        error={deleteSprintError}
+        onConfirm={handleConfirmDeleteSprint}
+        onCancel={() => setSprintToDeleteId(null)}
       />
 
       <CreateTaskModal

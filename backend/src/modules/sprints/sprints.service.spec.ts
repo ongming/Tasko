@@ -238,5 +238,20 @@ describe('SprintsService - Unit Tests', () => {
       vi.mocked(sprintRepo.findOne!).mockResolvedValue(null);
       await expect(service.deleteSprint('user-1', 'non-existent')).rejects.toThrow(NotFoundException);
     });
+
+    it('chặn IDOR khi xóa sprint thuộc dự án khác với projectIdentifier trên URL', async () => {
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: 'other-project-uuid',
+      } as Sprint);
+      vi.mocked(projectRepo.findOne!).mockResolvedValueOnce({
+        id: mockProjectId,
+        key: 'PROJ',
+      } as Project);
+
+      await expect(
+        service.deleteSprint('user-1', mockSprintId, mockProjectId),
+      ).rejects.toThrow(NotFoundException);
+    });
   });
 });

@@ -42,9 +42,13 @@ export class NotificationsController {
   }
 
   @Post('check-due-soon')
-  triggerDueSoonCheck(@Query('force') force?: string) {
+  triggerDueSoonCheck(
+    @CurrentUser('id') userId: string,
+    @Query('force') force?: string,
+  ) {
     return this.notificationsService.checkAndNotifyDueSoonTasks({
       force: force === 'true',
+      userId,
     });
   }
 }
