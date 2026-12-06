@@ -12,6 +12,7 @@ import { Label } from '../projects/entities/label.entity.js';
 import { TaskLabel } from '../projects/entities/task-label.entity.js';
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
+import { Sprint } from '../sprints/entities/sprint.entity.js';
 import { TasksController } from './tasks.controller.js';
 import { TasksService } from './tasks.service.js';
 
@@ -30,6 +31,7 @@ import { TasksService } from './tasks.service.js';
       TaskLabel,
       ProjectMember,
       WorkspaceMember,
+      Sprint,
     ]),
   ],
   controllers: [TasksController],

@@ -16,7 +16,7 @@ import {
   AiDocumentFileType,
   type AiSuggestedTaskItem,
 } from './entities/ai-analysis.entity.js';
-import type { ProjectMember } from '../projects/entities/project-member.entity.js';
+import { ProjectMember } from '../projects/entities/project-member.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
 import type { ProjectsService } from '../projects/projects.service.js';
 import { DocumentParserService } from './document-parser.service.js';
@@ -431,6 +431,12 @@ describe('AiDocumentService (AIDOC-02)', () => {
           if (entityClass === Sprint) {
             return Promise.resolve(overrides.sprints ?? []);
           }
+          if (entityClass === WorkType) {
+            return Promise.resolve(mockWorkTypes);
+          }
+          if (entityClass === ProjectMember) {
+            return Promise.resolve(mockMembers);
+          }
           return Promise.resolve([]);
         }),
         create: vi.fn((_entityClass: unknown, data: Record<string, unknown>) => ({
@@ -707,6 +713,84 @@ describe('AiDocumentService (AIDOC-02)', () => {
 
       expect(result.items).toEqual([]);
       expect(result.pagination).toEqual({ total: 0, page: 1, limit: 20 });
+    });
+  });
+
+  describe('IDOR validation in updateSuggestions & confirmTasks', () => {
+    it('updateSuggestions từ chối nếu workTypeId không thuộc dự án', async () => {
+      const analysis = createMockAnalysis();
+      analysis.status = AiAnalysisStatus.COMPLETED;
+      vi.mocked(aiAnalysisRepo.findOne!).mockResolvedValue(analysis);
+      vi.mocked(workTypeRepo.find!).mockResolvedValue([
+        { id: 'wt-valid', project_id: 'proj-uuid-1' } as WorkType,
+      ]);
+
+      await expect(
+        service.updateSuggestions('SHOPX', 'analysis-1', {
+          suggestedTasks: [
+            {
+              tempId: 't1',
+              selected: true,
+              title: 'Task 1',
+              priority: 'MEDIUM' as any,
+              workTypeId: 'wt-foreign',
+            },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('confirmTasks từ chối nếu workTypeId hoặc assigneeId không thuộc dự án', async () => {
+      const analysis = createMockAnalysis();
+      analysis.status = AiAnalysisStatus.COMPLETED;
+
+      const managerMock = {
+        findOne: vi
+          .fn()
+          .mockResolvedValueOnce(analysis)
+          .mockResolvedValueOnce({ id: 'status-todo', project_id: 'proj-uuid-1' })
+          .mockResolvedValueOnce({ id: 'wt-valid', project_id: 'proj-uuid-1' }),
+        find: vi.fn().mockResolvedValueOnce([{ id: 'wt-valid', project_id: 'proj-uuid-1' }]),
+      };
+      vi.mocked(dataSourceMock.transaction!).mockImplementation(async (cb: any) => cb(managerMock));
+
+      await expect(
+        service.confirmTasks('SHOPX', 'analysis-1', 'user-pm-1', {
+          tasks: [
+            {
+              tempId: 't1',
+              selected: true,
+              title: 'Task 1',
+              priority: 'MEDIUM' as any,
+              workTypeId: 'wt-foreign',
+            },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      const managerMock2 = {
+        findOne: vi
+          .fn()
+          .mockResolvedValueOnce(analysis)
+          .mockResolvedValueOnce({ id: 'status-todo', project_id: 'proj-uuid-1' })
+          .mockResolvedValueOnce({ id: 'wt-valid', project_id: 'proj-uuid-1' }),
+        find: vi.fn().mockResolvedValueOnce([{ user_id: 'user-pm-1', project_id: 'proj-uuid-1' }]),
+      };
+      vi.mocked(dataSourceMock.transaction!).mockImplementation(async (cb: any) => cb(managerMock2));
+
+      await expect(
+        service.confirmTasks('SHOPX', 'analysis-1', 'user-pm-1', {
+          tasks: [
+            {
+              tempId: 't1',
+              selected: true,
+              title: 'Task 1',
+              priority: 'MEDIUM' as any,
+              assigneeId: 'outsider-user',
+            },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

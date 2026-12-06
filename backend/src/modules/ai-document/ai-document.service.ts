@@ -6,6 +6,7 @@ import {
   BadRequestException,
   ConflictException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -131,7 +132,29 @@ export class AiDocumentService {
     @Inject(AI_SERVICE)
     private readonly aiService: IAiService,
     private readonly dataSource: DataSource,
+    @Optional()
+    @InjectRepository(Sprint)
+    private readonly sprintRepository?: Repository<Sprint>,
   ) {}
+
+  private extractNonEmptyIds(ids: (string | null | undefined)[]): string[] {
+    return Array.from(
+      new Set(
+        ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
+      ),
+    );
+  }
+
+  private assertIdsValid(
+    requestedIds: string[],
+    validIds: Set<string>,
+    formatError: (invalidId: string) => string,
+  ): void {
+    const invalidId = requestedIds.find((id) => !validIds.has(id));
+    if (invalidId) {
+      throw new BadRequestException(formatError(invalidId));
+    }
+  }
 
   /**
    * AIDOC-01: Tải lên tài liệu, trích xuất văn bản và lưu bản ghi AiAnalysis (status: UPLOADED)
@@ -355,25 +378,40 @@ export class AiDocumentService {
       );
     }
 
-    const assigneeIds = Array.from(
-      new Set(
-        dto.suggestedTasks
-          .map((item) => item.assigneeId)
-          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
-      ),
-    );
-
+    const assigneeIds = this.extractNonEmptyIds(dto.suggestedTasks.map((item) => item.assigneeId));
     if (assigneeIds.length > 0) {
       const members = await this.projectMemberRepository.find({
         where: { project_id: project.id },
       });
-      const validMemberUserIds = new Set(members.map((m) => m.user_id));
-      const invalidAssignee = assigneeIds.find((id) => !validMemberUserIds.has(id));
-      if (invalidAssignee) {
-        throw new BadRequestException(
-          `Người phụ trách (${invalidAssignee}) không thuộc thành viên của dự án này.`,
-        );
-      }
+      this.assertIdsValid(
+        assigneeIds,
+        new Set(members.map((m) => m.user_id)),
+        (id) => `Người phụ trách (${id}) không thuộc thành viên của dự án này.`,
+      );
+    }
+
+    const workTypeIds = this.extractNonEmptyIds(dto.suggestedTasks.map((item) => item.workTypeId));
+    if (workTypeIds.length > 0) {
+      const workTypes = await this.workTypeRepository.find({
+        where: { project_id: project.id },
+      });
+      this.assertIdsValid(
+        workTypeIds,
+        new Set(workTypes.map((wt) => wt.id)),
+        (id) => `Loại công việc (${id}) không tồn tại trong dự án này.`,
+      );
+    }
+
+    const sprintIds = this.extractNonEmptyIds(dto.suggestedTasks.map((item) => item.sprintId));
+    if (sprintIds.length > 0 && this.sprintRepository) {
+      const sprints = await this.sprintRepository.find({
+        where: { project_id: project.id },
+      });
+      this.assertIdsValid(
+        sprintIds,
+        new Set(sprints.map((s) => s.id)),
+        (id) => `Sprint (${id}) không tồn tại trong dự án này!`,
+      );
     }
 
     const normalizedTasks: AiSuggestedTaskItem[] = dto.suggestedTasks.map((item) => ({
@@ -500,27 +538,53 @@ export class AiDocumentService {
           order: { created_at: 'ASC' },
         }));
 
-      // 5. Kiểm tra defaultSprintId & các sprintId của từng task (nếu có) thuộc đúng Project
-      const requestedSprintIds = Array.from(
-        new Set(
-          [
-            dto.defaultSprintId,
-            ...selectedTasks.map((t) => t.sprintId),
-          ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
-        ),
-      );
+      // 5. Kiểm tra defaultSprintId, sprintId, workTypeId & assigneeId của từng task thuộc đúng Project
+      const requestedSprintIds = this.extractNonEmptyIds([
+        dto.defaultSprintId,
+        ...selectedTasks.map((t) => t.sprintId),
+      ]);
 
       if (requestedSprintIds.length > 0) {
         const projectSprints = await manager.find(Sprint, {
           where: { project_id: project.id },
         });
-        const validSprintIds = new Set(projectSprints.map((s) => s.id));
-        const invalidSprintId = requestedSprintIds.find((id) => !validSprintIds.has(id));
-        if (invalidSprintId) {
-          throw new BadRequestException(
-            `Sprint (${invalidSprintId}) không tồn tại trong dự án này!`,
-          );
+        this.assertIdsValid(
+          requestedSprintIds,
+          new Set(projectSprints.map((s) => s.id)),
+          (id) => `Sprint (${id}) không tồn tại trong dự án này!`,
+        );
+      }
+
+      const requestedWorkTypeIds = this.extractNonEmptyIds(
+        selectedTasks.map((t) => t.workTypeId),
+      );
+      if (requestedWorkTypeIds.length > 0) {
+        const projectWorkTypes = await manager.find(WorkType, {
+          where: { project_id: project.id },
+        });
+        this.assertIdsValid(
+          requestedWorkTypeIds,
+          new Set(projectWorkTypes.map((wt) => wt.id)),
+          (id) => `Loại công việc (${id}) không tồn tại trong dự án này.`,
+        );
+      }
+
+      const requestedAssigneeIds = this.extractNonEmptyIds(
+        selectedTasks.map((t) => t.assigneeId),
+      );
+      if (requestedAssigneeIds.length > 0) {
+        const projectMembers = await manager.find(ProjectMember, {
+          where: { project_id: project.id },
+        });
+        const validUserIds = new Set(projectMembers.map((m) => m.user_id));
+        if (project.owner_id) {
+          validUserIds.add(project.owner_id);
         }
+        this.assertIdsValid(
+          requestedAssigneeIds,
+          validUserIds,
+          (id) => `Người phụ trách (${id}) không thuộc thành viên của dự án này.`,
+        );
       }
 
       // 6. Tìm số thứ tự task_key lớn nhất (bao gồm cả soft-deleted) & position lớn nhất

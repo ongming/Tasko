@@ -17,6 +17,7 @@ import { Workflow } from '../projects/entities/workflow.entity.js';
 import { Label } from '../projects/entities/label.entity.js';
 import { TaskLabel } from '../projects/entities/task-label.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
+import { Sprint } from '../sprints/entities/sprint.entity.js';
 
 describe('TasksService - Unit Tests', () => {
   let service: TasksService;
@@ -32,6 +33,7 @@ describe('TasksService - Unit Tests', () => {
   let taskLabelRepo: Partial<Repository<TaskLabel>>;
   let projectMemberRepo: Partial<Repository<ProjectMember>>;
   let workspaceMemberRepo: Partial<Repository<WorkspaceMember>>;
+  let sprintRepo: Partial<Repository<Sprint>>;
 
   const mockProjectId = 'project-uuid-111';
   const mockTaskId = 'task-uuid-333';
@@ -118,6 +120,10 @@ describe('TasksService - Unit Tests', () => {
       findOne: vi.fn().mockResolvedValue(null),
     };
 
+    sprintRepo = {
+      findOne: vi.fn().mockResolvedValue(null),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TasksService,
@@ -133,6 +139,7 @@ describe('TasksService - Unit Tests', () => {
         { provide: getRepositoryToken(TaskLabel), useValue: taskLabelRepo },
         { provide: getRepositoryToken(ProjectMember), useValue: projectMemberRepo },
         { provide: getRepositoryToken(WorkspaceMember), useValue: workspaceMemberRepo },
+        { provide: getRepositoryToken(Sprint), useValue: sprintRepo },
       ],
     }).compile();
 
@@ -731,6 +738,78 @@ describe('TasksService - Unit Tests', () => {
       await expect(
         service.deleteTask('user-1', mockTaskId, mockProjectId),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('chặn IDOR khi moveTask trỏ tới task thuộc dự án khác với projectIdentifier trên URL', async () => {
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: mockTaskId,
+        project_id: 'other-project-uuid',
+        status_id: 'status-todo',
+      } as any);
+      vi.mocked(projectRepo.findOne!).mockResolvedValueOnce({
+        id: mockProjectId,
+        key: 'PROJ',
+      } as any);
+
+      await expect(
+        service.moveTask('user-1', mockProjectId, mockTaskId, { toStatusId: 'status-done' }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('chặn IDOR khi createTask truyền sprintId, statusId, typeId, assigneeId hoặc customFieldId không thuộc dự án', async () => {
+      vi.mocked(taskRepo.count!).mockResolvedValue(0);
+
+      // statusId không thuộc dự án
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce(null);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Task test',
+          statusId: 'foreign-status',
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      // typeId không thuộc dự án
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({ id: 'status-1', is_default: true } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValueOnce(null);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Task test',
+          typeId: 'foreign-type',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // sprintId không thuộc dự án
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({ id: 'status-1', is_default: true } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValueOnce({ id: 'wt-1', isModule: false } as WorkType);
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce(null);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Task test',
+          sprintId: 'foreign-sprint',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // assigneeId không thuộc dự án
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({ id: 'status-1', is_default: true } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValueOnce({ id: 'wt-1', isModule: false } as WorkType);
+      vi.mocked(projectMemberRepo.findOne!).mockResolvedValueOnce(null);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Task test',
+          assigneeId: 'outsider-user',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // customFieldId không thuộc dự án
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({ id: 'status-1', is_default: true } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValueOnce({ id: 'wt-1', isModule: false } as WorkType);
+      vi.mocked(customFieldRepo.find!).mockResolvedValue([]);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Task test',
+          customFields: [{ customFieldId: 'foreign-cf', value: 'x' }],
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

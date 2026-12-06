@@ -20,6 +20,7 @@ import { Label } from '../projects/entities/label.entity.js';
 import { TaskLabel } from '../projects/entities/task-label.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
 import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
+import { Sprint } from '../sprints/entities/sprint.entity.js';
 import { CreateTaskDto, UpdateTaskDto, MoveTaskDto, TaskQueryDto } from './dto/task.dto.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
@@ -67,6 +68,9 @@ export class TasksService {
     private readonly notificationsService?: NotificationsService,
     @Optional()
     private readonly realtimeGateway?: RealtimeGateway,
+    @Optional()
+    @InjectRepository(Sprint)
+    private readonly sprintRepository?: Repository<Sprint>,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -87,6 +91,69 @@ export class TasksService {
     const project = await this.findProjectEntity(projectIdentifier);
     if (!project || task.project_id !== project.id) {
       throw new NotFoundException('Công việc không tồn tại trong dự án này!');
+    }
+  }
+
+  private async assertSprintInProject(projectId: string, sprintId: string): Promise<void> {
+    if (!this.sprintRepository) return;
+    const sprint = await this.sprintRepository.findOne({
+      where: { id: sprintId, project_id: projectId },
+    });
+    if (!sprint) {
+      throw new BadRequestException('Sprint không tồn tại trong dự án này!');
+    }
+  }
+
+  private async assertAssigneeInProject(
+    projectIdOrEntity: string | Project,
+    assigneeId: string,
+  ): Promise<void> {
+    if (!this.projectMemberRepository) return;
+
+    const projectId =
+      typeof projectIdOrEntity === 'string' ? projectIdOrEntity : projectIdOrEntity.id;
+
+    const member = await this.projectMemberRepository.findOne({
+      where: { project_id: projectId, user_id: assigneeId },
+    });
+    if (member) return;
+
+    const project =
+      typeof projectIdOrEntity === 'string'
+        ? await this.projectRepository.findOne({ where: { id: projectId } })
+        : projectIdOrEntity;
+
+    if (project?.owner_id === assigneeId) return;
+
+    if (this.workspaceMemberRepository && project?.workspace_id) {
+      const wsMember = await this.workspaceMemberRepository.findOne({
+        where: { workspace_id: project.workspace_id, user_id: assigneeId },
+      });
+      if (
+        wsMember &&
+        (wsMember.role === WorkspaceRole.OWNER || wsMember.role === WorkspaceRole.ADMIN)
+      ) {
+        return;
+      }
+    }
+
+    throw new BadRequestException('Người phụ trách không thuộc thành viên của dự án này!');
+  }
+
+  private async assertCustomFieldsInProject(
+    projectId: string,
+    customFields: { customFieldId: string }[],
+  ): Promise<void> {
+    const requestedIds = Array.from(new Set(customFields.map((cf) => cf.customFieldId)));
+    if (requestedIds.length === 0) return;
+
+    const projectFields = await this.customFieldRepository.find({
+      where: { projectId },
+    });
+    const validIds = new Set(projectFields.map((f) => f.id));
+    const invalidId = requestedIds.find((id) => !validIds.has(id));
+    if (invalidId) {
+      throw new BadRequestException(`Trường tùy chỉnh (${invalidId}) không thuộc dự án này!`);
     }
   }
 
@@ -425,6 +492,13 @@ export class TasksService {
         throw new BadRequestException('Dự án chưa có trạng thái công việc!');
       }
       statusId = defaultStatus.id;
+    } else {
+      const targetStatus = await this.statusRepository.findOne({
+        where: { id: statusId, project_id: project.id },
+      });
+      if (!targetStatus) {
+        throw new NotFoundException('Trạng thái không tồn tại trong dự án này!');
+      }
     }
 
     let typeId = dto.typeId;
@@ -452,6 +526,21 @@ export class TasksService {
       resolvedType = await this.workTypeRepository.findOne({
         where: { id: typeId, project_id: project.id },
       });
+      if (!resolvedType) {
+        throw new BadRequestException('Loại công việc không tồn tại trong dự án này!');
+      }
+    }
+
+    if (dto.sprintId) {
+      await this.assertSprintInProject(project.id, dto.sprintId);
+    }
+
+    if (dto.assigneeId) {
+      await this.assertAssigneeInProject(project, dto.assigneeId);
+    }
+
+    if (dto.customFields && dto.customFields.length > 0) {
+      await this.assertCustomFieldsInProject(project.id, dto.customFields);
     }
 
     if (resolvedType?.isModule && dto.parentTaskId) {
@@ -781,7 +870,12 @@ export class TasksService {
 
     if (dto.title !== undefined) task.title = dto.title.trim();
     if (dto.description !== undefined) task.description = dto.description ? dto.description.trim() : null;
-    if (dto.sprintId !== undefined) task.sprint_id = dto.sprintId;
+    if (dto.sprintId !== undefined) {
+      if (dto.sprintId) {
+        await this.assertSprintInProject(task.project_id, dto.sprintId);
+      }
+      task.sprint_id = dto.sprintId;
+    }
     if (dto.typeId !== undefined && dto.typeId !== task.type_id) {
       const targetType = await this.workTypeRepository.findOne({
         where: { id: dto.typeId, project_id: task.project_id },
@@ -797,7 +891,12 @@ export class TasksService {
     }
     if (dto.storyPoints !== undefined) task.story_points = dto.storyPoints;
     if (dto.priority !== undefined) task.priority = dto.priority;
-    if (dto.assigneeId !== undefined) task.assignee_id = dto.assigneeId;
+    if (dto.assigneeId !== undefined) {
+      if (dto.assigneeId) {
+        await this.assertAssigneeInProject(task.project_id, dto.assigneeId);
+      }
+      task.assignee_id = dto.assigneeId;
+    }
     if (dto.position !== undefined) task.position = dto.position;
     if (dto.estimatedHours !== undefined) task.estimated_hours = dto.estimatedHours;
     if (dto.startDate !== undefined) task.start_date = dto.startDate ? new Date(dto.startDate) : null;
@@ -839,6 +938,7 @@ export class TasksService {
 
     // 3. Cập nhật CustomFieldValues nếu có
     if (dto.customFields && dto.customFields.length > 0) {
+      await this.assertCustomFieldsInProject(task.project_id, dto.customFields);
       for (const cf of dto.customFields) {
         const existing = await this.customFieldValueRepository.findOne({
           where: { taskId: task.id, customFieldId: cf.customFieldId },
@@ -893,11 +993,17 @@ export class TasksService {
     if (!task) {
       throw new NotFoundException('Công việc không tồn tại!');
     }
+    await this.assertTaskInProject(
+      task,
+      typeof taskIdOrDto === 'string' ? projectIdOrTaskId : undefined,
+    );
 
-    const previousAssigneeId = task.assignee_id;
     const previousStatusCategory = task.status?.category;
 
     const effectiveProjectId = task.project_id;
+    if (dto.sprintId) {
+      await this.assertSprintInProject(effectiveProjectId, dto.sprintId);
+    }
     const targetStatusId = dto.toStatusId || dto.statusId;
 
     // Trường hợp 1: Sắp xếp lại trong cùng 1 cột
