@@ -200,7 +200,10 @@ export function WorkspaceMembersTab({ workspace, canManage }: WorkspaceMembersTa
 
       {/* Form Thêm thành viên mới (chỉ hiện nếu canManage) */}
       {canManage && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
+        <div
+          id="workspace-invite-section"
+          className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4"
+        >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-indigo-600" />
@@ -255,6 +258,7 @@ export function WorkspaceMembersTab({ workspace, canManage }: WorkspaceMembersTa
                   <div className="relative" ref={searchContainerRef}>
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      id="workspace-invite-input"
                       type="text"
                       placeholder="Nhập email hoặc họ tên thành viên để tìm kiếm..."
                       value={searchUserQuery}
