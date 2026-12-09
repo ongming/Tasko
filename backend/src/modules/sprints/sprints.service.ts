@@ -8,7 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Sprint, SprintStatus } from './entities/sprint.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
-import { Project } from '../projects/entities/project.entity.js';
+import { Project, ProjectMethodology } from '../projects/entities/project.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import {
@@ -35,7 +35,16 @@ export class SprintsService {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
   }
 
+  private assertSprintSupported(project: Project | null): void {
+    if (project?.methodology === ProjectMethodology.KANBAN) {
+      throw new BadRequestException(
+        'Dự án đang sử dụng phương pháp Kanban không hỗ trợ quản lý Sprint. Vui lòng chuyển sang Scrum hoặc Scrumban để sử dụng tính năng này!',
+      );
+    }
+  }
+
   private async findProjectEntity(identifier: string): Promise<Project | null> {
+    if (!identifier) return null;
     if (this.isUuid(identifier)) {
       return this.projectRepository.findOne({ where: { id: identifier } });
     }
@@ -102,6 +111,7 @@ export class SprintsService {
     if (!project) {
       throw new NotFoundException('Dự án không tồn tại!');
     }
+    this.assertSprintSupported(project);
 
     const existingCount = await this.sprintRepository.count({
       where: { project_id: project.id },
@@ -134,6 +144,8 @@ export class SprintsService {
     projectIdentifier?: string,
   ) {
     const sprint = await this.findSprintInProject(sprintId, projectIdentifier);
+    const project = await this.findProjectEntity(sprint.project_id);
+    this.assertSprintSupported(project);
 
     if (dto.name !== undefined) sprint.name = dto.name.trim();
     if (dto.goal !== undefined) sprint.goal = dto.goal ? dto.goal.trim() : null;
@@ -158,6 +170,8 @@ export class SprintsService {
     projectIdentifier?: string,
   ) {
     const sprint = await this.findSprintInProject(sprintId, projectIdentifier);
+    const project = await this.findProjectEntity(sprint.project_id);
+    this.assertSprintSupported(project);
 
     const activeSprint = await this.sprintRepository.findOne({
       where: { project_id: sprint.project_id, status: SprintStatus.ACTIVE },
@@ -200,6 +214,8 @@ export class SprintsService {
     projectIdentifier?: string,
   ) {
     const sprint = await this.findSprintInProject(sprintId, projectIdentifier);
+    const project = await this.findProjectEntity(sprint.project_id);
+    this.assertSprintSupported(project);
     if (dto.targetSprintId) {
       const targetSprint = await this.sprintRepository.findOne({
         where: { id: dto.targetSprintId },

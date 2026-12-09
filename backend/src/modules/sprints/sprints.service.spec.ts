@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SprintsService } from './sprints.service.js';
 import { Sprint, SprintStatus } from './entities/sprint.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
-import { Project } from '../projects/entities/project.entity.js';
+import { Project, ProjectMethodology } from '../projects/entities/project.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
 
 describe('SprintsService - Unit Tests', () => {
@@ -252,6 +252,86 @@ describe('SprintsService - Unit Tests', () => {
       await expect(
         service.deleteSprint('user-1', mockSprintId, mockProjectId),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('Methodology enforcement (KANBAN vs SCRUM/SCRUMBAN)', () => {
+    it('chặn createSprint (400) trên dự án KANBAN', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.KANBAN,
+      } as Project);
+
+      await expect(
+        service.createSprint('user-1', mockProjectId, { name: 'Sprint K1' }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('chặn updateSprint (400) trên dự án KANBAN', async () => {
+      vi.mocked(sprintRepo.findOne!).mockResolvedValue({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.PLANNED,
+      } as Sprint);
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.KANBAN,
+      } as Project);
+
+      await expect(
+        service.updateSprint('user-1', mockSprintId, { name: 'Renamed' }, mockProjectId),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('chặn startSprint (400) trên dự án KANBAN', async () => {
+      vi.mocked(sprintRepo.findOne!).mockResolvedValue({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.PLANNED,
+      } as Sprint);
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.KANBAN,
+      } as Project);
+
+      await expect(
+        service.startSprint('user-1', mockSprintId, {
+          startDate: '2026-04-01',
+          endDate: '2026-04-14',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('chặn completeSprint (400) trên dự án KANBAN', async () => {
+      vi.mocked(sprintRepo.findOne!).mockResolvedValue({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.ACTIVE,
+      } as Sprint);
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.KANBAN,
+      } as Project);
+
+      await expect(
+        service.completeSprint('user-1', mockSprintId, {}),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('cho phép createSprint trên dự án SCRUMBAN', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.SCRUMBAN,
+      } as Project);
+      vi.mocked(sprintRepo.count!).mockResolvedValue(0);
+
+      const result = await service.createSprint('user-1', mockProjectId, { name: 'Sprint SB1' });
+      expect(result.name).toBe('Sprint SB1');
     });
   });
 });

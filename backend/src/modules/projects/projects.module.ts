@@ -11,6 +11,7 @@ import { Label } from './entities/label.entity.js';
 import { TaskLabel } from './entities/task-label.entity.js';
 import { StarredProject } from './entities/starred-project.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
+import { Sprint } from '../sprints/entities/sprint.entity.js';
 import { Workspace } from '../workspaces/entities/workspace.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
 import { User } from '../auth/entities/user.entity.js';
@@ -32,6 +33,7 @@ import { ProjectsService } from './projects.service.js';
       TaskLabel,
       StarredProject,
       Task,
+      Sprint,
       Workspace,
       WorkspaceMember,
       User,

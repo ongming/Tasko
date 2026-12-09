@@ -18,6 +18,7 @@ import { CustomField, CustomFieldType } from './entities/custom-field.entity.js'
 import { Label } from './entities/label.entity.js';
 import { StarredProject } from './entities/starred-project.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
+import { Sprint, SprintStatus } from '../sprints/entities/sprint.entity.js';
 import { Workspace } from '../workspaces/entities/workspace.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
 import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
@@ -95,7 +96,55 @@ export class ProjectsService {
     @Optional()
     @InjectRepository(StarredProject)
     private readonly starredProjectRepository?: Repository<StarredProject>,
+
+    @Optional()
+    @InjectRepository(Sprint)
+    private readonly sprintRepository?: Repository<Sprint>,
   ) {}
+
+  private resolveMethodology(
+    dtoMethodology?: ProjectMethodology,
+    settingsMethodId?: unknown,
+  ): ProjectMethodology {
+    if (dtoMethodology) return dtoMethodology;
+    if (typeof settingsMethodId === 'string') {
+      const normalized = settingsMethodId.trim().toUpperCase();
+      if (normalized === ProjectMethodology.SCRUM) return ProjectMethodology.SCRUM;
+      if (normalized === ProjectMethodology.SCRUMBAN) return ProjectMethodology.SCRUMBAN;
+      if (normalized === ProjectMethodology.KANBAN) return ProjectMethodology.KANBAN;
+    }
+    return ProjectMethodology.KANBAN;
+  }
+
+  private syncSettingsWithMethodology(
+    settings: Record<string, any> | undefined,
+    methodology: ProjectMethodology,
+    explicitViews?: string[],
+  ): Record<string, any> {
+    const baseSettings = settings ? { ...settings } : {};
+    const supportsBacklog =
+      methodology === ProjectMethodology.SCRUM || methodology === ProjectMethodology.SCRUMBAN;
+
+    const currentViews = Array.isArray(explicitViews)
+      ? [...explicitViews]
+      : Array.isArray(baseSettings.views) && baseSettings.views.length > 0
+        ? [...baseSettings.views]
+        : supportsBacklog
+          ? ['control', 'board', 'backlog']
+          : ['control', 'board'];
+
+    const syncedViews = supportsBacklog
+      ? currentViews.includes('backlog')
+        ? currentViews
+        : [...currentViews, 'backlog']
+      : currentViews.filter((v) => v !== 'backlog');
+
+    return {
+      ...baseSettings,
+      method_id: methodology.toLowerCase(),
+      views: syncedViews,
+    };
+  }
 
   /**
    * Helper kiểm tra UUID
@@ -164,12 +213,16 @@ export class ProjectsService {
     await queryRunner.startTransaction();
 
     try {
+      const methodology = this.resolveMethodology(dto.methodology, dto.settings?.method_id);
+      const syncedSettings = this.syncSettingsWithMethodology(dto.settings, methodology);
+
       const newProject = queryRunner.manager.create(Project, {
         name: normalizedName,
         key: normalizedKey,
         color,
         description: normalizedDescription,
-        settings: dto.settings || {},
+        methodology,
+        settings: syncedSettings,
         workspace_id: dto.workspaceId,
         owner_id: userId,
       });
@@ -1400,8 +1453,26 @@ export class ProjectsService {
     if (dto.endDate !== undefined) {
       project.endDate = dto.endDate ? new Date(dto.endDate) : null;
     }
+    const previousMethodology = project.methodology || ProjectMethodology.KANBAN;
+
     if (dto.methodology !== undefined) {
-      project.methodology = dto.methodology as ProjectMethodology;
+      const nextMethodology = dto.methodology as ProjectMethodology;
+      // Chỉ chặn khi chuyển sang KANBAN từ phương pháp có Sprint và còn Sprint ACTIVE
+      if (
+        nextMethodology === ProjectMethodology.KANBAN &&
+        previousMethodology !== ProjectMethodology.KANBAN &&
+        this.sprintRepository
+      ) {
+        const activeSprint = await this.sprintRepository.findOne({
+          where: { project_id: project.id, status: SprintStatus.ACTIVE },
+        });
+        if (activeSprint) {
+          throw new BadRequestException(
+            `Không thể chuyển sang Kanban khi đang có Sprint "${activeSprint.name}" ở trạng thái ACTIVE. Vui lòng hoàn thành Sprint trước khi chuyển đổi!`,
+          );
+        }
+      }
+      project.methodology = nextMethodology;
     }
 
     // Merge nested settings or root settings
@@ -1417,10 +1488,20 @@ export class ProjectsService {
       cleanSettings['views'] = dto.views;
     }
 
-    project.settings = {
+    const mergedSettings = {
       ...project.settings,
       ...cleanSettings,
     };
+
+    const effectiveMethodology = project.methodology || ProjectMethodology.KANBAN;
+    project.settings =
+      dto.methodology !== undefined
+        ? this.syncSettingsWithMethodology(
+            mergedSettings,
+            effectiveMethodology,
+            dto.views ?? (Array.isArray(dto.settings?.views) ? dto.settings.views : undefined),
+          )
+        : mergedSettings;
 
     const saved = await this.projectRepository.save(project);
     return this.mapToResponse(saved);

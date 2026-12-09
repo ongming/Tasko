@@ -347,4 +347,77 @@ describe('ProjectSettingsPage - Component Tests', () => {
       expect(screen.getByText('NUMBER')).toBeInTheDocument()
     })
   })
+
+  describe('Methodology Switching & WIP Limit Visibility', () => {
+    it('8. GeneralSettingsTab cho phép chọn và lưu thay đổi methodology', async () => {
+      vi.mocked(projectService.updateProjectSettings).mockResolvedValue({
+        ...mockProject,
+        methodology: 'SCRUM',
+      } as any)
+
+      renderComponent()
+
+      const methodSelect = await screen.findByLabelText('Phương pháp quản lý')
+      fireEvent.change(methodSelect, { target: { value: 'SCRUM' } })
+
+      const saveBtn = screen.getAllByRole('button', { name: /Lưu thay đổi/i })[0]
+      fireEvent.click(saveBtn)
+
+      await waitFor(() => {
+        expect(projectService.updateProjectSettings).toHaveBeenCalledWith(
+          'proj-1',
+          expect.objectContaining({
+            methodology: 'SCRUM',
+          }),
+        )
+      })
+    })
+
+    it('9. Khi chuyển SCRUM -> KANBAN bị backend trả 400 (còn Sprint ACTIVE), hiển thị lỗi và giữ nguyên SCRUM trên UI', async () => {
+      vi.mocked(projectService.getProjectById).mockResolvedValue({
+        ...mockProject,
+        methodology: 'SCRUM',
+        settings: { method_id: 'scrum', views: ['control', 'board', 'backlog'] },
+      } as any)
+      vi.mocked(projectService.updateProjectSettings).mockRejectedValue(
+        new Error('Không thể chuyển sang Kanban khi đang có Sprint "Sprint 1" ở trạng thái ACTIVE. Vui lòng hoàn thành Sprint trước khi chuyển đổi!'),
+      )
+
+      renderComponent()
+
+      const methodSelect = (await screen.findByLabelText('Phương pháp quản lý')) as HTMLSelectElement
+      expect(methodSelect.value).toBe('SCRUM')
+
+      fireEvent.change(methodSelect, { target: { value: 'KANBAN' } })
+      const saveBtn = screen.getAllByRole('button', { name: /Lưu thay đổi/i })[0]
+      fireEvent.click(saveBtn)
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Không thể chuyển sang Kanban khi đang có Sprint "Sprint 1" ở trạng thái ACTIVE/i),
+        ).toBeInTheDocument()
+      })
+
+      expect(methodSelect.value).toBe('SCRUM')
+    })
+
+    it('10. StatusesSettingsTab ẩn/vô hiệu hóa WIP Limit khi dự án là SCRUM và hiển thị khi là KANBAN/SCRUMBAN', async () => {
+      vi.mocked(projectService.getProjectById).mockResolvedValue({
+        ...mockProject,
+        methodology: 'SCRUM',
+      } as any)
+
+      renderComponent()
+
+      await waitFor(() => {
+        expect(screen.getByText('Cột trạng thái & WIP')).toBeInTheDocument()
+      })
+      fireEvent.click(screen.getByText('Cột trạng thái & WIP'))
+
+      await waitFor(() => {
+        expect(screen.getByText(/WIP Limit chỉ áp dụng cho Kanban và Scrumban/i)).toBeInTheDocument()
+      })
+      expect(screen.queryByText(/WIP Limit: 3 thẻ/i)).not.toBeInTheDocument()
+    })
+  })
 })

@@ -13,6 +13,7 @@ import {
   Sliders,
 } from 'lucide-react'
 import { projectService } from '@/services/projectService'
+import { getProjectMethodology } from '@/utils/projectMethod'
 import type { Project } from '@/types/workspace'
 
 export interface GeneralSettingsTabProps {
@@ -40,13 +41,10 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [deleteConfirmationKey, setDeleteConfirmationKey] = useState('')
 
-  const projectMethod: 'KANBAN' | 'SCRUM' | 'SCRUMBAN' =
-    (project?.methodology as 'KANBAN' | 'SCRUM' | 'SCRUMBAN') ||
-    (project?.settings?.method_id === 'scrum'
-      ? 'SCRUM'
-      : project?.settings?.method_id === 'scrumban'
-        ? 'SCRUMBAN'
-        : 'KANBAN')
+  const projectMethod = getProjectMethodology(project)
+  const [generalMethodology, setGeneralMethodology] = useState<'KANBAN' | 'SCRUM' | 'SCRUMBAN'>(
+    projectMethod,
+  )
 
   useEffect(() => {
     if (project) {
@@ -54,6 +52,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
       setGeneralDescription(project.description || '')
       setGeneralStartDate(project.startDate ? project.startDate.split('T')[0] : '')
       setGeneralEndDate(project.endDate ? project.endDate.split('T')[0] : '')
+      setGeneralMethodology(projectMethod)
 
       const savedViews = Array.isArray(project.settings?.views) ? project.settings.views : []
       if (savedViews.length > 0) {
@@ -65,6 +64,18 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
     }
   }, [project, projectMethod])
 
+  const handleMethodologyChange = (nextMethod: 'KANBAN' | 'SCRUM' | 'SCRUMBAN') => {
+    setGeneralMethodology(nextMethod)
+    const supportsBacklog = nextMethod === 'SCRUM' || nextMethod === 'SCRUMBAN'
+    setGeneralViews((prev) =>
+      supportsBacklog
+        ? prev.includes('backlog')
+          ? prev
+          : [...prev, 'backlog']
+        : prev.filter((v) => v !== 'backlog'),
+    )
+  }
+
   const updateGeneralMutation = useMutation({
     mutationFn: () =>
       projectService.updateProjectSettings(project?.id || projectParam, {
@@ -72,17 +83,31 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
         description: generalDescription,
         startDate: generalStartDate || null,
         endDate: generalEndDate || null,
+        methodology: generalMethodology,
         views: generalViews,
         settings: {
           ...project?.settings,
+          method_id: generalMethodology.toLowerCase(),
           views: generalViews,
         },
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['project', projectParam] })
+      queryClient.invalidateQueries({ queryKey: ['project'] })
+      queryClient.invalidateQueries({ queryKey: ['sprints'] })
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
       onFeedback({ type: 'success', message: 'Cập nhật thông tin dự án thành công!' })
     },
     onError: (err: any) => {
+      // Khôi phục lại phương pháp thực tế trên UI nếu backend từ chối chuyển đổi (vd: còn Sprint ACTIVE)
+      setGeneralMethodology(projectMethod)
+      const savedViews = Array.isArray(project?.settings?.views) ? project.settings.views : []
+      if (savedViews.length > 0) {
+        setGeneralViews(savedViews)
+      } else {
+        const isScrum = projectMethod === 'SCRUM' || projectMethod === 'SCRUMBAN'
+        setGeneralViews(isScrum ? ['control', 'board', 'backlog'] : ['control', 'board'])
+      }
       const msg = err?.response?.data?.message || err?.message || 'Không thể lưu cài đặt'
       onFeedback({ type: 'error', message: msg })
     },
@@ -161,17 +186,32 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           </div>
         </div>
 
-        {/* Phương pháp quản lý cố định (Read-only) */}
-        <div className="pt-2 flex items-center justify-between flex-wrap gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-700">Phương pháp quản lý:</span>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70">
-              {projectMethod === 'SCRUM' ? 'Scrum' : projectMethod === 'SCRUMBAN' ? 'Scrumban' : 'Kanban'}
-            </span>
+        {/* Phương pháp quản lý dự án (Có thể chuyển đổi) */}
+        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
+          <div className="space-y-0.5">
+            <label
+              htmlFor="project-methodology-select"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Phương pháp quản lý
+            </label>
+            <p className="text-[11px] text-slate-500">
+              Dữ liệu công việc và Sprint được giữ nguyên khi chuyển đổi. Cần hoàn thành Sprint đang chạy trước khi chuyển sang Kanban.
+            </p>
           </div>
-          <span className="text-[11px] text-slate-400">
-            Được thiết lập cố định khi khởi tạo dự án
-          </span>
+          <select
+            id="project-methodology-select"
+            aria-label="Phương pháp quản lý"
+            value={generalMethodology}
+            onChange={(e) =>
+              handleMethodologyChange(e.target.value as 'KANBAN' | 'SCRUM' | 'SCRUMBAN')
+            }
+            className="text-xs font-semibold px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer shrink-0"
+          >
+            <option value="KANBAN">Kanban</option>
+            <option value="SCRUM">Scrum</option>
+            <option value="SCRUMBAN">Scrumban</option>
+          </select>
         </div>
 
         {/* Cấu hình các Chế độ xem hiển thị (Project Views) */}
@@ -228,8 +268,8 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
               .filter(
                 (v) =>
                   !v.onlyScrum ||
-                  projectMethod === 'SCRUM' ||
-                  projectMethod === 'SCRUMBAN',
+                  generalMethodology === 'SCRUM' ||
+                  generalMethodology === 'SCRUMBAN',
               )
               .map((view) => {
                 const Icon = view.icon

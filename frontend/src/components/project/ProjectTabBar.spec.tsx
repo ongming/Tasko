@@ -51,3 +51,46 @@ describe('ProjectTabBar - RBAC visibility', () => {
     expect(screen.getByRole('button', { name: 'Thêm chế độ xem' })).toBeInTheDocument()
   })
 })
+
+describe('ProjectTabBar - Methodology visibility', () => {
+  it('ẩn tab Backlog đối với dự án KANBAN ngay cả khi settings.views chứa backlog', () => {
+    renderTabBar({
+      id: 'proj-1',
+      name: 'Tasko',
+      key: 'TASKO',
+      color: 'bg-indigo-600',
+      methodology: 'KANBAN',
+      settings: { method_id: 'scrum', views: ['control', 'board', 'backlog'] },
+      currentUserRole: 'OWNER',
+      currentUserPermissions: ['PROJECT_CONFIGURE', 'PROJECT_VIEW_ONLY'],
+    })
+
+    expect(screen.getByText('Bảng')).toBeInTheDocument()
+    expect(screen.queryByText('Backlog')).not.toBeInTheDocument()
+  })
+
+  it('hiển thị tab Backlog đối với dự án SCRUM và SCRUMBAN', () => {
+    const { unmount } = renderTabBar({
+      id: 'proj-2',
+      name: 'Scrum Project',
+      key: 'SCRM',
+      color: 'bg-indigo-600',
+      methodology: 'SCRUM',
+      currentUserRole: 'MEMBER',
+      currentUserPermissions: ['PROJECT_VIEW_ONLY'],
+    })
+    expect(screen.getByText('Backlog')).toBeInTheDocument()
+    unmount()
+
+    renderTabBar({
+      id: 'proj-3',
+      name: 'Scrumban Project',
+      key: 'SCBN',
+      color: 'bg-indigo-600',
+      methodology: 'SCRUMBAN',
+      currentUserRole: 'MEMBER',
+      currentUserPermissions: ['PROJECT_VIEW_ONLY'],
+    })
+    expect(screen.getByText('Backlog')).toBeInTheDocument()
+  })
+})

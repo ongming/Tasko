@@ -8,8 +8,10 @@ import {
   IsOptional,
   IsArray,
   ValidateNested,
+  IsEnum,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ProjectMethodology } from '../entities/project.entity.js';
 
 export class CreateProjectMemberItemDto {
   @IsUUID('all', { message: 'userId thành viên không hợp lệ' })
@@ -68,6 +70,10 @@ export class CreateProjectDto {
   @Type(() => CreateProjectMemberItemDto)
   @IsOptional()
   members?: CreateProjectMemberItemDto[];
+
+  @IsEnum(ProjectMethodology, { message: 'methodology phải là SCRUM, KANBAN hoặc SCRUMBAN' })
+  @IsOptional()
+  methodology?: ProjectMethodology;
 
   @IsOptional()
   settings?: Record<string, any>;

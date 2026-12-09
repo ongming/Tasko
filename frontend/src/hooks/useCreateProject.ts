@@ -493,11 +493,15 @@ export function useCreateProject() {
         setIsSubmitting(true)
         setError('')
 
+        const methodId = selectedMethod?.id || 'kanban'
+        const methodology = methodId.toUpperCase() as 'SCRUM' | 'KANBAN' | 'SCRUMBAN'
+
         const payload = {
           name: projectName.trim(),
           key: (projectKey.trim() || 'PROJ').toUpperCase(),
           color: projectColor,
           workspaceId,
+          methodology,
           workflow: workflow.map((w) => ({
             label: w.label,
             category: w.category || 'IN_PROGRESS',

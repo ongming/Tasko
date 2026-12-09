@@ -6,11 +6,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, IsNull } from 'typeorm';
 import { Task, TaskPriority } from './entities/task.entity.js';
 import { Status, StatusCategory } from '../projects/entities/status.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
-import { Project } from '../projects/entities/project.entity.js';
+import { Project, ProjectMethodology } from '../projects/entities/project.entity.js';
 import { ProjectMember, ProjectRole } from '../projects/entities/project-member.entity.js';
 import { CustomField } from '../projects/entities/custom-field.entity.js';
 import { CustomFieldValue } from './entities/custom-field-value.entity.js';
@@ -91,6 +91,38 @@ export class TasksService {
     const project = await this.findProjectEntity(projectIdentifier);
     if (!project || task.project_id !== project.id) {
       throw new NotFoundException('Công việc không tồn tại trong dự án này!');
+    }
+  }
+
+  private async checkWipLimit(
+    project: Project | null,
+    toStatus: Status,
+    sprintId?: string | null,
+  ): Promise<void> {
+    if (toStatus.wipLimit === null || toStatus.wipLimit === undefined) {
+      return;
+    }
+    if (project?.methodology === ProjectMethodology.SCRUM) {
+      return;
+    }
+
+    const projectId = project?.id || toStatus.project_id;
+    const whereClause: Record<string, any> = {
+      project_id: projectId,
+      status_id: toStatus.id,
+    };
+
+    if (project?.methodology === ProjectMethodology.SCRUMBAN) {
+      whereClause.sprint_id = sprintId ? sprintId : IsNull();
+    }
+
+    const currentCount = await this.taskRepository.count({
+      where: whereClause,
+    });
+    if (currentCount >= toStatus.wipLimit) {
+      throw new BadRequestException(
+        `Cột '${toStatus.name}' đã đạt giới hạn tối đa (WIP Limit: ${toStatus.wipLimit})`,
+      );
     }
   }
 
@@ -479,6 +511,7 @@ export class TasksService {
     const taskKey = `${project.key}-${count + 1}`;
 
     let statusId = dto.statusId;
+    let resolvedStatus: Status;
     if (!statusId) {
       const defaultStatus =
         (await this.statusRepository.findOne({
@@ -492,6 +525,7 @@ export class TasksService {
         throw new BadRequestException('Dự án chưa có trạng thái công việc!');
       }
       statusId = defaultStatus.id;
+      resolvedStatus = defaultStatus;
     } else {
       const targetStatus = await this.statusRepository.findOne({
         where: { id: statusId, project_id: project.id },
@@ -499,7 +533,10 @@ export class TasksService {
       if (!targetStatus) {
         throw new NotFoundException('Trạng thái không tồn tại trong dự án này!');
       }
+      resolvedStatus = targetStatus;
     }
+
+    await this.checkWipLimit(project, resolvedStatus, dto.sprintId ?? null);
 
     let typeId = dto.typeId;
     let resolvedType: WorkType | null = null;
@@ -811,17 +848,12 @@ export class TasksService {
       );
       workflowWarning = validation.workflowWarning;
 
-      // Kiểm tra WIP Limit
-      if (toStatus.wipLimit !== null && toStatus.wipLimit !== undefined) {
-        const currentCount = await this.taskRepository.count({
-          where: { project_id: task.project_id, status_id: dto.statusId },
-        });
-        if (currentCount >= toStatus.wipLimit) {
-          throw new BadRequestException(
-            `Cột '${toStatus.name}' đã đạt giới hạn tối đa (WIP Limit: ${toStatus.wipLimit})`,
-          );
-        }
-      }
+      // Kiểm tra WIP Limit theo phương pháp quản lý
+      const project = await this.projectRepository.findOne({
+        where: { id: task.project_id },
+      });
+      const targetSprintId = dto.sprintId !== undefined ? dto.sprintId : task.sprint_id;
+      await this.checkWipLimit(project, toStatus, targetSprintId);
 
       task.status_id = dto.statusId;
       task.status = toStatus;
@@ -1035,17 +1067,12 @@ export class TasksService {
       task.type,
     );
 
-    // Bước 2: Kiểm tra WIP Limit
-    if (toStatus.wipLimit !== null && toStatus.wipLimit !== undefined) {
-      const currentCount = await this.taskRepository.count({
-        where: { project_id: effectiveProjectId, status_id: targetStatusId },
-      });
-      if (currentCount >= toStatus.wipLimit) {
-        throw new BadRequestException(
-          `Cột '${toStatus.name}' đã đạt giới hạn tối đa (WIP Limit: ${toStatus.wipLimit})`,
-        );
-      }
-    }
+    // Bước 2: Kiểm tra WIP Limit theo phương pháp quản lý
+    const project = await this.projectRepository.findOne({
+      where: { id: effectiveProjectId },
+    });
+    const targetSprintId = dto.sprintId !== undefined ? dto.sprintId : task.sprint_id;
+    await this.checkWipLimit(project, toStatus, targetSprintId);
 
     // Bước 3: Cập nhật (đồng bộ cả relation status để TypeORM không ghi đè status_id cũ khi save)
     task.status_id = targetStatusId;

@@ -3,19 +3,24 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Edit2, Plus, Trash2, X } from 'lucide-react'
 import { projectService } from '@/services/projectService'
 import { Select } from '@/components/ui/Select'
+import { supportsWipLimit } from '@/utils/projectMethod'
 import type { ProjectStatus } from '@/types/projectConfig'
+import type { Project } from '@/types/workspace'
 
 export interface StatusesSettingsTabProps {
   projectId: string
+  project?: Project
   statuses: ProjectStatus[]
   onFeedback: (fb: { type: 'success' | 'error'; message: string }) => void
 }
 
 export const StatusesSettingsTab: React.FC<StatusesSettingsTabProps> = ({
   projectId,
+  project,
   statuses,
   onFeedback,
 }) => {
+  const wipSupported = project ? supportsWipLimit(project) : true
   const queryClient = useQueryClient()
 
   const [editingStatus, setEditingStatus] = useState<ProjectStatus | null>(null)
@@ -93,9 +98,11 @@ export const StatusesSettingsTab: React.FC<StatusesSettingsTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <p className="text-xs text-slate-500">
-          Quản lý các cột trạng thái và áp đặt giới hạn công việc đang xử lý (WIP Limit) để tránh tắc nghẽn.
+          {wipSupported
+            ? 'Quản lý các cột trạng thái và áp đặt giới hạn công việc đang xử lý (WIP Limit) để tránh tắc nghẽn.'
+            : 'Quản lý các cột trạng thái công việc. Lưu ý: WIP Limit chỉ áp dụng cho Kanban và Scrumban.'}
         </p>
         <button
           type="button"
@@ -125,9 +132,11 @@ export const StatusesSettingsTab: React.FC<StatusesSettingsTabProps> = ({
                     {status.category}
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-400">
-                  WIP Limit: {status.wipLimit ? <strong>{status.wipLimit} thẻ</strong> : 'Không giới hạn'}
-                </span>
+                {wipSupported && (
+                  <span className="text-[11px] text-slate-400">
+                    WIP Limit: {status.wipLimit ? <strong>{status.wipLimit} thẻ</strong> : 'Không giới hạn'}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -209,19 +218,21 @@ export const StatusesSettingsTab: React.FC<StatusesSettingsTabProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Giới hạn số thẻ tối đa (WIP Limit)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Để trống nếu không giới hạn"
-                  value={statusFormWipLimit}
-                  onChange={(e) => setStatusFormWipLimit(e.target.value)}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+              {wipSupported && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Giới hạn số thẻ tối đa (WIP Limit)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Để trống nếu không giới hạn"
+                    value={statusFormWipLimit}
+                    onChange={(e) => setStatusFormWipLimit(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

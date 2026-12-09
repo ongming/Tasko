@@ -274,4 +274,66 @@ describe('CreateProjectPage - Frontend Component Tests', () => {
     const nameInput = (await screen.findByLabelText(/Tên dự án/i)) as HTMLInputElement
     expect(nameInput.value).toBe('Cổng Thanh Toán AI')
   })
+
+  it('Bước 3: Gửi đúng methodology SCRUM khi người dùng chọn Scrum và tạo dự án', async () => {
+    vi.mocked(projectService.createProject).mockResolvedValue({
+      id: 'proj-scrum-1',
+      key: 'SCRM',
+      name: 'Scrum Project',
+      methodology: 'SCRUM',
+    } as any)
+
+    renderComponent()
+
+    fireEvent.click(screen.getByText('Scrum'))
+    fireEvent.click(await screen.findByRole('button', { name: /Sử dụng mẫu này/i }))
+
+    const nameInput = await screen.findByLabelText(/Tên dự án/i)
+    fireEvent.change(nameInput, { target: { value: 'Scrum Project' } })
+
+    const submitBtn = screen.getByRole('button', { name: /^Tạo dự án$/i })
+    fireEvent.submit(submitBtn.closest('form')!)
+
+    await waitFor(() => {
+      expect(projectService.createProject).toHaveBeenCalledWith(
+        expect.objectContaining({
+          methodology: 'SCRUM',
+          settings: expect.objectContaining({
+            method_id: 'scrum',
+          }),
+        }),
+      )
+    })
+  })
+
+  it('Bước 3: Gửi đúng methodology SCRUMBAN khi người dùng chọn Scrumban và tạo dự án', async () => {
+    vi.mocked(projectService.createProject).mockResolvedValue({
+      id: 'proj-scrumban-1',
+      key: 'SCBN',
+      name: 'Scrumban Project',
+      methodology: 'SCRUMBAN',
+    } as any)
+
+    renderComponent()
+
+    fireEvent.click(screen.getByText('Scrumban'))
+    fireEvent.click(await screen.findByRole('button', { name: /Sử dụng mẫu này/i }))
+
+    const nameInput = await screen.findByLabelText(/Tên dự án/i)
+    fireEvent.change(nameInput, { target: { value: 'Scrumban Project' } })
+
+    const submitBtn = screen.getByRole('button', { name: /^Tạo dự án$/i })
+    fireEvent.submit(submitBtn.closest('form')!)
+
+    await waitFor(() => {
+      expect(projectService.createProject).toHaveBeenCalledWith(
+        expect.objectContaining({
+          methodology: 'SCRUMBAN',
+          settings: expect.objectContaining({
+            method_id: 'scrumban',
+          }),
+        }),
+      )
+    })
+  })
 })

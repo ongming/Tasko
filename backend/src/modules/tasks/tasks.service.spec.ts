@@ -8,7 +8,7 @@ import { TasksService } from './tasks.service.js';
 import { Task, TaskPriority } from './entities/task.entity.js';
 import { Status, StatusCategory } from '../projects/entities/status.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
-import { Project } from '../projects/entities/project.entity.js';
+import { Project, ProjectMethodology } from '../projects/entities/project.entity.js';
 import { ProjectMember, ProjectRole } from '../projects/entities/project-member.entity.js';
 import { CustomField, CustomFieldType } from '../projects/entities/custom-field.entity.js';
 import { CustomFieldValue } from './entities/custom-field-value.entity.js';
@@ -810,6 +810,104 @@ describe('TasksService - Unit Tests', () => {
           customFields: [{ customFieldId: 'foreign-cf', value: 'x' }],
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('WIP Limit by Methodology (KANBAN / SCRUMBAN / SCRUM)', () => {
+    it('KANBAN: createTask bị chặn (400) khi cột đạt WIP limit', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.KANBAN,
+      } as Project);
+      vi.mocked(statusRepo.findOne!).mockResolvedValue({
+        id: 'status-in-progress',
+        name: 'In Progress',
+        project_id: mockProjectId,
+        wipLimit: 2,
+      } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValue({ id: 'wt-1', isModule: false } as WorkType);
+      vi.mocked(taskRepo.count!).mockResolvedValueOnce(5).mockResolvedValueOnce(2);
+
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Over WIP Task',
+          statusId: 'status-in-progress',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('SCRUMBAN: moveTask kiểm tra WIP limit theo phạm vi sprint_id của task', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.SCRUMBAN,
+      } as Project);
+      const mockTask = {
+        id: mockTaskId,
+        project_id: mockProjectId,
+        sprint_id: 'sprint-1',
+        status_id: 'status-todo',
+        status: { id: 'status-todo', name: 'To Do' },
+        type: { id: 'wt-1', name: 'Task', workflowId: 'wf-1' },
+      } as any;
+      vi.mocked(taskRepo.findOne!).mockResolvedValue(mockTask);
+      vi.mocked(statusRepo.findOne!).mockResolvedValue({
+        id: 'status-in-progress',
+        name: 'In Progress',
+        project_id: mockProjectId,
+        wipLimit: 2,
+      } as Status);
+      vi.mocked(workflowTransitionRepo.findOne!).mockResolvedValue({ id: 'tr-1' } as any);
+      vi.mocked(taskRepo.count!).mockResolvedValue(2);
+
+      await expect(
+        service.moveTask('user-1', mockTaskId, { toStatusId: 'status-in-progress' }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(taskRepo.count).toHaveBeenCalledWith({
+        where: {
+          project_id: mockProjectId,
+          status_id: 'status-in-progress',
+          sprint_id: 'sprint-1',
+        },
+      });
+    });
+
+    it('SCRUM: moveTask không ép cứng WIP limit ngay cả khi cột có wipLimit', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.SCRUM,
+      } as Project);
+      const mockTask = {
+        id: mockTaskId,
+        project_id: mockProjectId,
+        sprint_id: 'sprint-1',
+        status_id: 'status-todo',
+        status: { id: 'status-todo', name: 'To Do' },
+        type: { id: 'wt-1', name: 'Task', workflowId: 'wf-1' },
+      } as any;
+      vi.mocked(taskRepo.findOne!)
+        .mockResolvedValueOnce(mockTask)
+        .mockResolvedValueOnce({
+          ...mockTask,
+          status_id: 'status-in-progress',
+          status: { id: 'status-in-progress', name: 'In Progress' },
+        });
+      vi.mocked(statusRepo.findOne!).mockResolvedValue({
+        id: 'status-in-progress',
+        name: 'In Progress',
+        project_id: mockProjectId,
+        wipLimit: 1,
+      } as Status);
+      vi.mocked(workflowTransitionRepo.findOne!).mockResolvedValue({ id: 'tr-1' } as any);
+      vi.mocked(taskRepo.count!).mockResolvedValue(10);
+
+      const result = await service.moveTask('user-1', mockTaskId, {
+        toStatusId: 'status-in-progress',
+      });
+      expect(result.statusId).toBe('status-in-progress');
     });
   });
 });

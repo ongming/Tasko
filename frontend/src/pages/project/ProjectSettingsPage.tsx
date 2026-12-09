@@ -196,6 +196,7 @@ export function ProjectSettingsPage() {
       {activeTab === 'statuses' && (
         <StatusesSettingsTab
           projectId={projectId}
+          project={project}
           statuses={statuses}
           onFeedback={handleFeedback}
         />

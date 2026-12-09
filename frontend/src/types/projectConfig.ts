@@ -126,5 +126,6 @@ export interface UpdateProjectSettingsPayload {
   startDate?: string | null
   endDate?: string | null
   methodology?: 'SCRUM' | 'KANBAN' | 'SCRUMBAN'
+  views?: string[]
   settings?: Record<string, any>
 }
