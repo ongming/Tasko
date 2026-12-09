@@ -18,6 +18,7 @@ import { projectService, type ProjectStatus } from '@/services/projectService'
 import { sprintService } from '@/services/sprintService'
 import { taskService } from '@/services/taskService'
 import type { TaskItem, TaskPriority } from '@/types/task'
+import type { PaginationMeta } from '@/types/api'
 import type { Sprint } from '@/types/sprint'
 import type { Project } from '@/types/workspace'
 import { TaskDetailDrawer } from '@/components/project/TaskDetailDrawer'
@@ -36,12 +37,24 @@ export function ListView() {
   const [statuses, setStatuses] = useState<ProjectStatus[]>([])
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [tasks, setTasks] = useState<TaskItem[]>([])
+  const [page, setPage] = useState(1)
+  const pageSize = 25
+  const [paginationMeta, setPaginationMeta] = useState<PaginationMeta>({
+    total: 0,
+    page: 1,
+    limit: 25,
+    totalPages: 0,
+  })
   const [isLoading, setIsLoading] = useState(true)
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedSprintId, setSelectedSprintId] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
+
+  useEffect(() => {
+    setPage(1)
+  }, [projectParam, searchQuery, selectedSprintId, statusFilter])
 
   // Collapsible status groups
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
@@ -55,28 +68,47 @@ export function ListView() {
   const { canWriteTask } = useProjectPermissions(project)
   const isScrum = isScrumProject(project)
 
-  // 1. Tải thông tin dự án, statuses, sprints và tasks
+  // 1. Tải thông tin dự án, statuses, sprints và tasks (có phân trang)
   const loadData = useCallback(async () => {
     if (!projectParam) return
     try {
       setIsLoading(true)
-      const [projData, loadedStatuses, loadedSprints, loadedTasks] = await Promise.all([
+      const taskParams = {
+        page,
+        limit: pageSize,
+        search: searchQuery.trim() || undefined,
+        statusId: statusFilter !== 'ALL' ? statusFilter : undefined,
+        sprintId:
+          selectedSprintId === 'BACKLOG'
+            ? 'backlog'
+            : selectedSprintId !== 'ALL'
+              ? selectedSprintId
+              : undefined,
+      }
+
+      const [projData, loadedStatuses, loadedSprints, tasksResult] = await Promise.all([
         projectService.getProjectById(projectParam).catch(() => null),
         projectService.getProjectStatuses(projectParam).catch(() => []),
         sprintService.getSprints(projectParam).catch(() => []),
-        taskService.getProjectTasks(projectParam).catch(() => []),
+        typeof taskService.getProjectTasksPaginated === 'function'
+          ? taskService.getProjectTasksPaginated(projectParam, taskParams)
+          : taskService.getProjectTasks(projectParam, taskParams).then((items) => ({
+              data: items,
+              meta: { total: items.length, page: 1, limit: pageSize, totalPages: items.length > 0 ? 1 : 0 },
+            })),
       ])
 
       if (projData) setProject(projData)
       setStatuses(loadedStatuses)
       setSprints(loadedSprints)
-      setTasks(loadedTasks)
+      setTasks(tasksResult.data)
+      setPaginationMeta(tasksResult.meta)
     } catch (err) {
       console.error('Failed to load list view data:', err)
     } finally {
       setIsLoading(false)
     }
-  }, [projectParam])
+  }, [projectParam, page, pageSize, searchQuery, statusFilter, selectedSprintId])
 
   useEffect(() => {
     loadData()
@@ -543,6 +575,35 @@ export function ListView() {
                 </div>
               )
             })}
+        </div>
+      )}
+
+      {!isLoading && paginationMeta.totalPages > 1 && (
+        <div className="flex items-center justify-between gap-3 px-4 py-3 bg-white rounded-xl border border-slate-200/80 shadow-2xs text-xs text-slate-600">
+          <span>
+            Tổng <strong className="text-slate-900">{paginationMeta.total}</strong> công việc
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Trước
+            </button>
+            <span className="font-medium text-slate-700 px-1">
+              Trang {paginationMeta.page} / {paginationMeta.totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(paginationMeta.totalPages, p + 1))}
+              disabled={page >= paginationMeta.totalPages}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Sau
+            </button>
+          </div>
         </div>
       )}
 

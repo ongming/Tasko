@@ -35,16 +35,17 @@ export class TasksController {
     @Query() queryOrSprintId?: TaskQueryDto | string,
     @Query('isBacklog') maybeIsBacklog?: string,
   ) {
-    let query: TaskQueryDto;
-    if (typeof queryOrSprintId === 'string' || maybeIsBacklog !== undefined) {
-      query = {
-        sprintId: typeof queryOrSprintId === 'string' ? queryOrSprintId : undefined,
+    if (typeof queryOrSprintId === 'string') {
+      return this.tasksService.getTasks(projectId, {
+        sprintId: queryOrSprintId,
         isBacklog: maybeIsBacklog,
-      };
-    } else {
-      query = queryOrSprintId || {};
+      });
     }
-    return this.tasksService.getTasks(projectId, query);
+    const query: TaskQueryDto = {
+      ...(queryOrSprintId || {}),
+      ...(maybeIsBacklog !== undefined ? { isBacklog: maybeIsBacklog } : {}),
+    };
+    return this.tasksService.getTasksPaginated(projectId, query);
   }
 
   @Post()

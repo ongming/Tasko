@@ -18,6 +18,12 @@ import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.
 import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import {
+  buildPaginationMeta,
+  normalizePagination,
+  type PaginatedResult,
+  type PaginationQueryDto,
+} from '../../common/dto/pagination-query.dto.js';
+import {
   CLOUDINARY_SERVICE,
   type CloudinaryResourceType,
   type ICloudinaryService,
@@ -278,6 +284,28 @@ export class AttachmentsService {
     });
 
     return attachments.map((item) => this.formatAttachment(item));
+  }
+
+  async findByTaskPaginated(
+    projectIdOrKey: string,
+    taskId: string,
+    query?: PaginationQueryDto,
+  ): Promise<PaginatedResult<TaskAttachmentResponse>> {
+    const { task } = await this.resolveTaskInProject(projectIdOrKey, taskId);
+    const { page, limit, skip } = normalizePagination(query, 20);
+
+    const [attachments, total] = await this.attachmentRepository.findAndCount({
+      where: { task_id: task.id },
+      relations: { user: true },
+      order: { created_at: 'DESC', id: 'DESC' },
+      skip,
+      take: limit,
+    });
+
+    return {
+      data: attachments.map((item) => this.formatAttachment(item)),
+      meta: buildPaginationMeta(total, page, limit),
+    };
   }
 
   async upload(

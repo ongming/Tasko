@@ -4,6 +4,7 @@ import {
   Post,
   Delete,
   Param,
+  Query,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -13,6 +14,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AttachmentsService } from './attachments.service.js';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RbacPermissionGuard } from '../../common/guards/rbac-permission.guard.js';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator.js';
@@ -28,8 +30,12 @@ export class AttachmentsController {
   async findByTask(
     @Param('projectId') projectId: string,
     @Param('taskId') taskId: string,
+    @Query() query?: PaginationQueryDto,
   ) {
-    return this.attachmentsService.findByTask(projectId, taskId);
+    if (query === undefined) {
+      return this.attachmentsService.findByTask(projectId, taskId);
+    }
+    return this.attachmentsService.findByTaskPaginated(projectId, taskId, query);
   }
 
   @Post()

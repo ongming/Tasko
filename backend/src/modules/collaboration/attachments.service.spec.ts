@@ -274,4 +274,52 @@ describe('AttachmentsService', () => {
       ).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('findByTaskPaginated', () => {
+    it('phân trang tệp đính kèm theo page/limit và sắp xếp phụ theo id', async () => {
+      const att = createMockAttachment();
+      projectRepo.findOne.mockResolvedValue(mockProject);
+      taskRepo.findOne.mockResolvedValue(mockTask);
+      attachmentRepo.findAndCount = vi.fn().mockResolvedValue([[att], 7]);
+
+      const res = await (service as any).findByTaskPaginated('TASKO', taskId, {
+        page: 2,
+        limit: 3,
+      });
+
+      expect(attachmentRepo.findAndCount).toHaveBeenCalledWith({
+        where: { task_id: taskId },
+        relations: { user: true },
+        order: { created_at: 'DESC', id: 'DESC' },
+        skip: 3,
+        take: 3,
+      });
+      expect(res.data).toHaveLength(1);
+      expect(res.meta).toEqual({
+        total: 7,
+        page: 2,
+        limit: 3,
+        totalPages: 3,
+      });
+    });
+
+    it('trả về data rỗng khi page vượt totalPages', async () => {
+      projectRepo.findOne.mockResolvedValue(mockProject);
+      taskRepo.findOne.mockResolvedValue(mockTask);
+      attachmentRepo.findAndCount = vi.fn().mockResolvedValue([[], 2]);
+
+      const res = await (service as any).findByTaskPaginated('TASKO', taskId, {
+        page: 4,
+        limit: 20,
+      });
+
+      expect(res.data).toEqual([]);
+      expect(res.meta).toEqual({
+        total: 2,
+        page: 4,
+        limit: 20,
+        totalPages: 1,
+      });
+    });
+  });
 });

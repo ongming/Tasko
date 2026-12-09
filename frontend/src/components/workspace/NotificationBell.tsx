@@ -13,6 +13,7 @@ import {
 import { notificationService } from '@/services/notificationService'
 import { subscribeUserNotifications } from '@/lib/socket'
 import { useAuthStore } from '@/stores/authStore'
+import { mergeUniqueById } from '@/types/api'
 import type { NotificationItem } from '@/types/notification'
 
 function formatRelativeTime(isoDate: string): string {
@@ -66,7 +67,10 @@ export const NotificationBell: React.FC = () => {
   const [filterTab, setFilterTab] = useState<'all' | 'unread'>('all')
   const [items, setItems] = useState<NotificationItem[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
   const [isLoading, setIsLoading] = useState(false)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [isCheckingDue, setIsCheckingDue] = useState(false)
   const [dueCheckStatus, setDueCheckStatus] = useState<{
     tone: 'success' | 'warning' | 'error'
@@ -75,18 +79,40 @@ export const NotificationBell: React.FC = () => {
 
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const fetchNotifications = useCallback(async (showSpinner = false) => {
-    try {
-      if (showSpinner) setIsLoading(true)
-      const res = await notificationService.getNotifications()
-      setItems(Array.isArray(res?.items) ? res.items : [])
-      setUnreadCount(typeof res?.unreadCount === 'number' ? res.unreadCount : 0)
-    } catch {
-      // Bỏ qua lỗi polling ngầm để không làm phiền UX
-    } finally {
-      if (showSpinner) setIsLoading(false)
-    }
-  }, [])
+  const fetchNotifications = useCallback(
+    async (showSpinner = false, targetPage = 1, append = false) => {
+      try {
+        if (showSpinner) {
+          if (append) setIsLoadingMore(true)
+          else setIsLoading(true)
+        }
+        const res =
+          targetPage > 1
+            ? await notificationService.getNotifications({ page: targetPage, limit: 20 })
+            : await notificationService.getNotifications()
+        const incoming = Array.isArray(res?.items) ? res.items : []
+        const nextUnread =
+          typeof res?.meta?.unreadCount === 'number'
+            ? res.meta.unreadCount
+            : typeof res?.unreadCount === 'number'
+              ? res.unreadCount
+              : 0
+
+        setItems((prev) => (append ? mergeUniqueById(prev, incoming) : incoming))
+        setUnreadCount(nextUnread)
+        setPage(res?.meta?.page ?? targetPage)
+        setTotalPages(res?.meta?.totalPages ?? 1)
+      } catch {
+        // Bỏ qua lỗi polling ngầm để không làm phiền UX
+      } finally {
+        if (showSpinner) {
+          setIsLoading(false)
+          setIsLoadingMore(false)
+        }
+      }
+    },
+    [],
+  )
 
   useEffect(() => {
     fetchNotifications(false)
@@ -101,7 +127,7 @@ export const NotificationBell: React.FC = () => {
     return subscribeUserNotifications((incoming) => {
       setItems((prev) => {
         if (prev.some((it) => it.id === incoming.id)) return prev
-        return [incoming, ...prev].slice(0, 40)
+        return [incoming, ...prev]
       })
       if (!incoming.isRead) {
         setUnreadCount((prev) => prev + 1)
@@ -340,6 +366,19 @@ export const NotificationBell: React.FC = () => {
                   </button>
                 )
               })
+            )}
+
+            {page < totalPages && (
+              <div className="p-2.5 text-center bg-slate-50/70">
+                <button
+                  type="button"
+                  onClick={() => fetchNotifications(true, page + 1, true)}
+                  disabled={isLoadingMore}
+                  className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 border border-indigo-200/70 disabled:opacity-50 cursor-pointer transition-colors"
+                >
+                  {isLoadingMore ? 'Đang tải...' : 'Xem thêm'}
+                </button>
+              </div>
             )}
           </div>
         </div>

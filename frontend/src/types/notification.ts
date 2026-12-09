@@ -26,7 +26,10 @@ export interface NotificationItem {
   createdAt: string
 }
 
+import type { PaginationMeta } from './api'
+
 export interface NotificationListResponse {
   items: NotificationItem[]
   unreadCount: number
+  meta?: PaginationMeta & { unreadCount?: number }
 }

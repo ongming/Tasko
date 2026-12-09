@@ -1,19 +1,48 @@
 import { api } from '@/lib/api'
+import {
+  normalizePaginatedPayload,
+  type PaginatedResponse,
+  type PaginationParams,
+} from '@/types/api'
 import type {
   TaskCommentItem,
   CreateCommentPayload,
   UpdateCommentPayload,
 } from '@/types/collaboration'
 
+export interface CommentQueryParams extends PaginationParams {
+  sortOrder?: 'ASC' | 'DESC'
+}
+
 export const commentService = {
   /**
-   * Lấy danh sách bình luận của một task theo thứ tự thời gian tăng dần
+   * Lấy danh sách bình luận có phân trang (hỗ trợ cả payload mảng cũ lẫn { data, meta })
+   */
+  async getCommentsPaginated(
+    projectIdOrKey: string,
+    taskId: string,
+    params?: CommentQueryParams,
+  ): Promise<PaginatedResponse<TaskCommentItem>> {
+    const query = new URLSearchParams()
+    if (params?.page !== undefined) query.set('page', String(params.page))
+    if (params?.limit !== undefined) query.set('limit', String(params.limit))
+    if (params?.sortOrder) query.set('sortOrder', params.sortOrder)
+    const qs = query.toString() ? `?${query.toString()}` : ''
+
+    const res = await api.get<TaskCommentItem[] | PaginatedResponse<TaskCommentItem>>(
+      `/projects/${projectIdOrKey}/tasks/${taskId}/comments${qs}`,
+    )
+    return normalizePaginatedPayload(res, params?.limit ?? 20)
+  },
+
+  /**
+   * Lấy danh sách bình luận của một task (tương thích ngược trả về mảng)
    */
   async getComments(projectIdOrKey: string, taskId: string): Promise<TaskCommentItem[]> {
-    const res = await api.get<TaskCommentItem[]>(
+    const res = await api.get<TaskCommentItem[] | PaginatedResponse<TaskCommentItem>>(
       `/projects/${projectIdOrKey}/tasks/${taskId}/comments`,
     )
-    return res || []
+    return normalizePaginatedPayload(res, 20).data
   },
 
   /**

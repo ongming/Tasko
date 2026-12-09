@@ -297,4 +297,51 @@ describe('CommentsService', () => {
       ).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('findByTaskPaginated', () => {
+    it('phân trang bình luận theo page/limit và sắp xếp phụ theo id', async () => {
+      projectRepo.findOne.mockResolvedValue(mockProject);
+      taskRepo.findOne.mockResolvedValue(mockTask);
+      commentRepo.findAndCount = vi.fn().mockResolvedValue([[mockComment], 12]);
+
+      const res = await (service as any).findByTaskPaginated('tasko', taskId, {
+        page: 2,
+        limit: 5,
+      });
+
+      expect(commentRepo.findAndCount).toHaveBeenCalledWith({
+        where: { task_id: taskId },
+        relations: { user: true },
+        order: { created_at: 'ASC', id: 'ASC' },
+        skip: 5,
+        take: 5,
+      });
+      expect(res.data).toHaveLength(1);
+      expect(res.meta).toEqual({
+        total: 12,
+        page: 2,
+        limit: 5,
+        totalPages: 3,
+      });
+    });
+
+    it('trả về data rỗng khi page vượt totalPages', async () => {
+      projectRepo.findOne.mockResolvedValue(mockProject);
+      taskRepo.findOne.mockResolvedValue(mockTask);
+      commentRepo.findAndCount = vi.fn().mockResolvedValue([[], 4]);
+
+      const res = await (service as any).findByTaskPaginated('tasko', taskId, {
+        page: 9,
+        limit: 20,
+      });
+
+      expect(res.data).toEqual([]);
+      expect(res.meta).toEqual({
+        total: 4,
+        page: 9,
+        limit: 20,
+        totalPages: 1,
+      });
+    });
+  });
 });

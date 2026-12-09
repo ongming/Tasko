@@ -23,6 +23,11 @@ import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
 import { Sprint } from '../sprints/entities/sprint.entity.js';
 import { CreateTaskDto, UpdateTaskDto, MoveTaskDto, TaskQueryDto } from './dto/task.dto.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import {
+  buildPaginationMeta,
+  normalizePagination,
+  type PaginatedResult,
+} from '../../common/dto/pagination-query.dto.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 
@@ -276,12 +281,7 @@ export class TasksService {
     }
   }
 
-  async getTasks(identifier: string, query?: TaskQueryDto) {
-    const project = await this.findProjectEntity(identifier);
-    if (!project) {
-      throw new NotFoundException('Dự án không tồn tại!');
-    }
-
+  private buildTasksQueryBuilder(projectId: string, query?: TaskQueryDto) {
     const qb = this.taskRepository
       .createQueryBuilder('task')
       .leftJoinAndSelect('task.status', 'status')
@@ -291,7 +291,7 @@ export class TasksService {
       .leftJoinAndSelect('task.sprint', 'sprint')
       .leftJoinAndSelect('task.parentTask', 'parentTask')
       .leftJoinAndSelect('task.moduleTask', 'moduleTask')
-      .where('task.project_id = :projectId', { projectId: project.id });
+      .where('task.project_id = :projectId', { projectId });
 
     // 1. Tìm kiếm (Search theo title hoặc task_key)
     if (query?.search?.trim()) {
@@ -366,8 +366,10 @@ export class TasksService {
       qb.orderBy('task.position', sortOrder).addOrderBy('task.created_at', 'ASC');
     }
 
-    const tasks = await qb.getMany();
+    return qb;
+  }
 
+  private async formatTasksResult(tasks: Task[]) {
     // Lấy custom fields cho từng task
     const taskIds = tasks.map((t) => t.id);
     let allCustomFieldValues: CustomFieldValue[] = [];
@@ -466,6 +468,41 @@ export class TasksService {
       createdAt: t.created_at,
       updatedAt: t.updated_at,
     }));
+  }
+
+  async getTasks(identifier: string, query?: TaskQueryDto) {
+    const project = await this.findProjectEntity(identifier);
+    if (!project) {
+      throw new NotFoundException('Dự án không tồn tại!');
+    }
+
+    const qb = this.buildTasksQueryBuilder(project.id, query);
+    const tasks = await qb.getMany();
+    return this.formatTasksResult(tasks);
+  }
+
+  async getTasksPaginated(
+    identifier: string,
+    query?: TaskQueryDto,
+  ): Promise<PaginatedResult<Record<string, any>>> {
+    const project = await this.findProjectEntity(identifier);
+    if (!project) {
+      throw new NotFoundException('Dự án không tồn tại!');
+    }
+
+    const { page, limit, skip } = normalizePagination(query, 50);
+    const qb = this.buildTasksQueryBuilder(project.id, query)
+      .addOrderBy('task.id', 'ASC')
+      .skip(skip)
+      .take(limit);
+
+    const [tasks, total] = await qb.getManyAndCount();
+    const data = await this.formatTasksResult(tasks);
+
+    return {
+      data,
+      meta: buildPaginationMeta(total, page, limit),
+    };
   }
 
   async createTask(userId: string, identifier: string, dto: CreateTaskDto) {

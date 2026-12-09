@@ -193,4 +193,37 @@ describe('TaskAttachmentsSection', () => {
       screen.queryByRole('button', { name: 'Xóa tệp mockup.png' }),
     ).not.toBeInTheDocument()
   })
+
+  describe('Pagination (Tải thêm tệp đính kèm)', () => {
+    it('hiển thị nút Tải thêm và nối trang tiếp theo không trùng lặp', async () => {
+      const getAttachmentsPaginatedMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: [sampleAttachments[0]],
+          meta: { total: 2, page: 1, limit: 1, totalPages: 2 },
+        })
+        .mockResolvedValueOnce({
+          data: [sampleAttachments[1]],
+          meta: { total: 2, page: 2, limit: 1, totalPages: 2 },
+        })
+      ;(attachmentService as any).getAttachmentsPaginated = getAttachmentsPaginatedMock
+
+      try {
+        renderWithQuery(<TaskAttachmentsSection projectId="TASKO" taskId="task-1" />)
+
+        await waitFor(() => {
+          expect(screen.getByText('mockup.png')).toBeInTheDocument()
+        })
+
+        const loadMoreBtn = screen.getByRole('button', { name: /Tải thêm/i })
+        fireEvent.click(loadMoreBtn)
+
+        await waitFor(() => {
+          expect(screen.getByText('dac-ta.pdf')).toBeInTheDocument()
+        })
+      } finally {
+        delete (attachmentService as any).getAttachmentsPaginated
+      }
+    })
+  })
 })

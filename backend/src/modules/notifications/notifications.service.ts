@@ -12,6 +12,13 @@ import { Task } from '../tasks/entities/task.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
 import { MAIL_SERVICE, type IMailService } from '../mail/interfaces/mail-service.interface.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { GetNotificationsQueryDto } from './dto/get-notifications-query.dto.js';
+import {
+  buildPaginationMeta,
+  normalizePagination,
+  type PaginatedResult,
+  type PaginationMeta,
+} from '../../common/dto/pagination-query.dto.js';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -58,6 +65,37 @@ export class NotificationsService {
     ]);
 
     return { items, unreadCount };
+  }
+
+  async getNotificationsPaginated(
+    userId: string,
+    query?: GetNotificationsQueryDto,
+  ): Promise<PaginatedResult<Notification, PaginationMeta & { unreadCount: number }>> {
+    const { page, limit, skip } = normalizePagination(query, 20);
+    const where: Record<string, any> = { userId };
+    if (query?.unreadOnly === 'true') {
+      where.isRead = false;
+    }
+
+    const [[items, total], unreadCount] = await Promise.all([
+      this.notificationRepository.findAndCount({
+        where,
+        order: { createdAt: 'DESC', id: 'DESC' },
+        skip,
+        take: limit,
+      }),
+      this.notificationRepository.count({
+        where: { userId, isRead: false },
+      }),
+    ]);
+
+    return {
+      data: items,
+      meta: {
+        ...buildPaginationMeta(total, page, limit),
+        unreadCount,
+      },
+    };
   }
 
   async createNotification(input: CreateNotificationInput): Promise<Notification> {

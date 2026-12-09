@@ -1,4 +1,9 @@
 import { api } from '@/lib/api'
+import {
+  normalizePaginatedPayload,
+  type PaginatedResponse,
+  type PaginationParams,
+} from '@/types/api'
 import type { TaskAttachmentItem } from '@/types/collaboration'
 
 export const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
@@ -47,16 +52,35 @@ export function validateAttachmentFile(file: File): string | null {
 
 export const attachmentService = {
   /**
-   * Lấy danh sách tệp đính kèm của một task
+   * Lấy danh sách tệp đính kèm có phân trang (hỗ trợ cả payload mảng cũ lẫn { data, meta })
+   */
+  async getAttachmentsPaginated(
+    projectIdOrKey: string,
+    taskId: string,
+    params?: PaginationParams,
+  ): Promise<PaginatedResponse<TaskAttachmentItem>> {
+    const query = new URLSearchParams()
+    if (params?.page !== undefined) query.set('page', String(params.page))
+    if (params?.limit !== undefined) query.set('limit', String(params.limit))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+
+    const res = await api.get<TaskAttachmentItem[] | PaginatedResponse<TaskAttachmentItem>>(
+      `/projects/${projectIdOrKey}/tasks/${taskId}/attachments${qs}`,
+    )
+    return normalizePaginatedPayload(res, params?.limit ?? 20)
+  },
+
+  /**
+   * Lấy danh sách tệp đính kèm của một task (tương thích ngược trả về mảng)
    */
   async getAttachments(
     projectIdOrKey: string,
     taskId: string,
   ): Promise<TaskAttachmentItem[]> {
-    const res = await api.get<TaskAttachmentItem[]>(
+    const res = await api.get<TaskAttachmentItem[] | PaginatedResponse<TaskAttachmentItem>>(
       `/projects/${projectIdOrKey}/tasks/${taskId}/attachments`,
     )
-    return res || []
+    return normalizePaginatedPayload(res, 20).data
   },
 
   /**

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Paperclip,
@@ -20,6 +20,7 @@ import {
 } from '@/services/attachmentService'
 import { useAuthStore } from '@/stores/authStore'
 import { useProjectRealtime } from '@/hooks/useProjectRealtime'
+import { mergeUniqueById, normalizePaginatedPayload } from '@/types/api'
 import type { TaskAttachmentItem } from '@/types/collaboration'
 
 export interface TaskAttachmentsSectionProps {
@@ -81,17 +82,57 @@ export const TaskAttachmentsSection: React.FC<TaskAttachmentsSectionProps> = ({
     },
   })
 
+  const [olderAttachments, setOlderAttachments] = useState<TaskAttachmentItem[]>([])
+  const [loadedPage, setLoadedPage] = useState(1)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+
+  useEffect(() => {
+    setOlderAttachments([])
+    setLoadedPage(1)
+  }, [projectId, taskId])
+
   const {
-    data: attachments = [],
+    data: firstPageData,
     isLoading,
     isError,
     error,
     refetch,
   } = useQuery({
     queryKey,
-    queryFn: () => attachmentService.getAttachments(projectId, taskId),
+    queryFn: async () => {
+      if (typeof attachmentService.getAttachmentsPaginated === 'function') {
+        return attachmentService.getAttachmentsPaginated(projectId, taskId, {
+          page: 1,
+          limit: 20,
+        })
+      }
+      const list = await attachmentService.getAttachments(projectId, taskId)
+      return normalizePaginatedPayload(list, 20)
+    },
     enabled: Boolean(projectId && taskId),
   })
+
+  const attachments = mergeUniqueById(firstPageData?.data || [], olderAttachments)
+  const totalPages = firstPageData?.meta?.totalPages ?? 1
+
+  const handleLoadMoreAttachments = async () => {
+    if (isLoadingMore || loadedPage >= totalPages) return
+    if (typeof attachmentService.getAttachmentsPaginated !== 'function') return
+    try {
+      setIsLoadingMore(true)
+      const nextPage = loadedPage + 1
+      const res = await attachmentService.getAttachmentsPaginated(projectId, taskId, {
+        page: nextPage,
+        limit: 20,
+      })
+      setOlderAttachments((prev) => mergeUniqueById(prev, res.data))
+      setLoadedPage(res.meta?.page ?? nextPage)
+    } catch (err: any) {
+      setActionError(err?.message || 'Không thể tải thêm tệp đính kèm')
+    } finally {
+      setIsLoadingMore(false)
+    }
+  }
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) =>
@@ -351,6 +392,19 @@ export const TaskAttachmentsSection: React.FC<TaskAttachmentsSectionProps> = ({
               </div>
             )
           })}
+
+          {loadedPage < totalPages && (
+            <div className="pt-1 text-center">
+              <button
+                type="button"
+                onClick={handleLoadMoreAttachments}
+                disabled={isLoadingMore}
+                className="w-full py-2 px-3 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 border border-indigo-200/80 disabled:opacity-50 cursor-pointer transition-colors"
+              >
+                {isLoadingMore ? 'Đang tải thêm...' : 'Tải thêm tệp đính kèm'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

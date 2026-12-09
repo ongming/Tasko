@@ -138,4 +138,6 @@ export interface TaskFilterParams {
   priority?: TaskPriority | string;
   sortBy?: 'position' | 'dueDate' | 'priority' | 'createdAt' | string;
   sortOrder?: 'ASC' | 'DESC';
+  page?: number;
+  limit?: number;
 }

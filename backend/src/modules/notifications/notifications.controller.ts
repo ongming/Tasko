@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { NotificationsService } from './notifications.service.js';
+import { GetNotificationsQueryDto } from './dto/get-notifications-query.dto.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 
@@ -20,12 +21,9 @@ export class NotificationsController {
   @Get()
   getNotifications(
     @CurrentUser('id') userId: string,
-    @Query('unreadOnly') unreadOnly?: string,
+    @Query() query: GetNotificationsQueryDto,
   ) {
-    return this.notificationsService.getNotifications(
-      userId,
-      unreadOnly === 'true',
-    );
+    return this.notificationsService.getNotificationsPaginated(userId, query);
   }
 
   @Patch('read-all')

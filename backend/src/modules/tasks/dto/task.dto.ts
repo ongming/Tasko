@@ -10,6 +10,7 @@ import {
   IsDateString,
 } from 'class-validator';
 import { TaskPriority } from '../entities/task.entity.js';
+import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto.js';
 
 export interface TaskCustomFieldValueInput {
   customFieldId: string;
@@ -168,7 +169,7 @@ export class MoveTaskDto {
   position?: number;
 }
 
-export class TaskQueryDto {
+export class TaskQueryDto extends PaginationQueryDto {
   @IsString()
   @IsOptional()
   search?: string;

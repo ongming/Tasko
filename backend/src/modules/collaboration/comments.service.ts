@@ -17,6 +17,12 @@ import { CreateTaskCommentDto, UpdateTaskCommentDto } from './dto/task-comment.d
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import {
+  buildPaginationMeta,
+  normalizePagination,
+  type PaginatedResult,
+  type PaginationQueryDto,
+} from '../../common/dto/pagination-query.dto.js';
 
 export interface TaskCommentAuthorResponse {
   id: string;
@@ -168,6 +174,29 @@ export class CommentsService {
     });
 
     return comments.map((c) => this.formatComment(c));
+  }
+
+  async findByTaskPaginated(
+    projectIdOrKey: string,
+    taskId: string,
+    query?: PaginationQueryDto & { sortOrder?: 'ASC' | 'DESC' },
+  ): Promise<PaginatedResult<TaskCommentResponse>> {
+    const { task } = await this.resolveTaskInProject(projectIdOrKey, taskId);
+    const { page, limit, skip } = normalizePagination(query, 20);
+    const dir = query?.sortOrder === 'DESC' ? 'DESC' : 'ASC';
+
+    const [comments, total] = await this.commentRepository.findAndCount({
+      where: { task_id: task.id },
+      relations: { user: true },
+      order: { created_at: dir, id: dir },
+      skip,
+      take: limit,
+    });
+
+    return {
+      data: comments.map((c) => this.formatComment(c)),
+      meta: buildPaginationMeta(total, page, limit),
+    };
   }
 
   async create(

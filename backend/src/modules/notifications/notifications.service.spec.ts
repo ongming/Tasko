@@ -219,4 +219,57 @@ describe('NotificationsService - Unit Tests', () => {
       }),
     );
   });
+
+  describe('getNotificationsPaginated', () => {
+    it('phân trang theo page/limit, sắp xếp phụ theo id và đếm unreadCount độc lập với page/filter', async () => {
+      notificationRepo.findAndCount = vi.fn().mockResolvedValue([
+        [{ id: 'n-3', title: 'Notify 3', isRead: true }],
+        25,
+      ]);
+      notificationRepo.count.mockResolvedValue(9);
+
+      const res = await (service as any).getNotificationsPaginated('user-1', {
+        page: 2,
+        limit: 10,
+        unreadOnly: 'true',
+      });
+
+      expect(notificationRepo.findAndCount).toHaveBeenCalledWith({
+        where: { userId: 'user-1', isRead: false },
+        order: { createdAt: 'DESC', id: 'DESC' },
+        skip: 10,
+        take: 10,
+      });
+      expect(notificationRepo.count).toHaveBeenCalledWith({
+        where: { userId: 'user-1', isRead: false },
+      });
+      expect(res.data).toHaveLength(1);
+      expect(res.meta).toEqual({
+        total: 25,
+        page: 2,
+        limit: 10,
+        totalPages: 3,
+        unreadCount: 9,
+      });
+    });
+
+    it('trả về data rỗng khi page vượt totalPages', async () => {
+      notificationRepo.findAndCount = vi.fn().mockResolvedValue([[], 3]);
+      notificationRepo.count.mockResolvedValue(1);
+
+      const res = await (service as any).getNotificationsPaginated('user-1', {
+        page: 5,
+        limit: 20,
+      });
+
+      expect(res.data).toEqual([]);
+      expect(res.meta).toEqual({
+        total: 3,
+        page: 5,
+        limit: 20,
+        totalPages: 1,
+        unreadCount: 1,
+      });
+    });
+  });
 });

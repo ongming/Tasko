@@ -96,4 +96,68 @@ describe('NotificationBell - Component Tests', () => {
       expect(screen.getByText(/Đã kiểm tra 2 việc, gửi 1 email nhắc hạn/i)).toBeInTheDocument()
     })
   })
+
+  describe('Pagination (Xem thêm & meta.unreadCount)', () => {
+    it('hiển thị nút Xem thêm khi còn trang tiếp theo và nối dữ liệu khi bấm', async () => {
+      vi.mocked(notificationService.getNotifications).mockImplementation(async (arg?: any) => {
+        const reqPage = typeof arg === 'object' && arg?.page ? arg.page : 1
+        if (reqPage === 1) {
+          return {
+            unreadCount: 5,
+            items: [
+              {
+                id: 'n-1',
+                userId: 'u-1',
+                type: 'ASSIGNED',
+                title: 'Thông báo trang 1',
+                message: 'Nội dung 1',
+                isRead: false,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+            meta: { total: 2, page: 1, limit: 1, totalPages: 2, unreadCount: 5 },
+          } as any
+        }
+        return {
+          unreadCount: 5,
+          items: [
+            {
+              id: 'n-2',
+              userId: 'u-1',
+              type: 'COMMENTED',
+              title: 'Thông báo trang 2',
+              message: 'Nội dung 2',
+              isRead: true,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          meta: { total: 2, page: 2, limit: 1, totalPages: 2, unreadCount: 5 },
+        } as any
+      })
+
+      render(
+        <MemoryRouter>
+          <NotificationBell />
+        </MemoryRouter>,
+      )
+
+      await waitFor(() => {
+        expect(screen.getByText('5')).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Xem thông báo' }))
+
+      await waitFor(() => {
+        expect(screen.getByText('Thông báo trang 1')).toBeInTheDocument()
+      })
+
+      const loadMoreBtn = await screen.findByRole('button', { name: /Xem thêm/i })
+      fireEvent.click(loadMoreBtn)
+
+      await waitFor(() => {
+        expect(screen.getByText('Thông báo trang 2')).toBeInTheDocument()
+      })
+      expect(screen.getByText('Thông báo trang 1')).toBeInTheDocument()
+    })
+  })
 })

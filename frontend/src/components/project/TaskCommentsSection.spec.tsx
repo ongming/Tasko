@@ -188,4 +188,50 @@ describe('TaskCommentsSection', () => {
     expect(screen.queryByRole('button', { name: 'Sửa bình luận' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Xóa bình luận' })).not.toBeInTheDocument()
   })
+
+  describe('Phương án 1: sortOrder=DESC, ô nhập ở trên, Tải thêm bình luận cũ hơn', () => {
+    it('gọi getCommentsPaginated với sortOrder=DESC, đặt khung nhập ở trên và tải thêm trang cũ hơn', async () => {
+      const getCommentsPaginatedMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: [sampleComments[1]],
+          meta: { total: 2, page: 1, limit: 1, totalPages: 2 },
+        })
+        .mockResolvedValueOnce({
+          data: [sampleComments[0]],
+          meta: { total: 2, page: 2, limit: 1, totalPages: 2 },
+        })
+      ;(commentService as any).getCommentsPaginated = getCommentsPaginatedMock
+
+      try {
+        renderWithQuery(<TaskCommentsSection projectId="TASKO" taskId="task-1" />)
+
+        await waitFor(() => {
+          expect(screen.getByText('Bình luận đã sửa của Bob')).toBeInTheDocument()
+        })
+
+        expect(getCommentsPaginatedMock).toHaveBeenCalledWith('TASKO', 'task-1', {
+          page: 1,
+          limit: 20,
+          sortOrder: 'DESC',
+        })
+
+        // Khung nhập phải nằm TRƯỚC nội dung bình luận trong DOM
+        const textarea = screen.getByPlaceholderText(/Viết bình luận/i)
+        const commentEl = screen.getByText('Bình luận đã sửa của Bob')
+        expect(
+          textarea.compareDocumentPosition(commentEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
+
+        const loadMoreBtn = screen.getByRole('button', { name: /Tải thêm bình luận cũ hơn/i })
+        fireEvent.click(loadMoreBtn)
+
+        await waitFor(() => {
+          expect(screen.getByText('Bình luận của Alice')).toBeInTheDocument()
+        })
+      } finally {
+        delete (commentService as any).getCommentsPaginated
+      }
+    })
+  })
 })
