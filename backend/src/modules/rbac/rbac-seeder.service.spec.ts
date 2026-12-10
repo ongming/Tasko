@@ -45,9 +45,9 @@ describe('RbacSeederService - Unit Tests', () => {
     service = module.get<RbacSeederService>(RbacSeederService);
   });
 
-  it('seed tạo đủ 9 permissions khi DB rỗng', async () => {
+  it('seed tạo đủ 10 permissions khi DB rỗng (bao gồm WORKSPACE_PROJECT_CREATE)', async () => {
     await service.seed();
-    expect(permissionRepo.save).toHaveBeenCalledTimes(9);
+    expect(permissionRepo.save).toHaveBeenCalledTimes(10);
   });
 
   it('seed tạo đủ 5 roles khi DB rỗng', async () => {
@@ -68,7 +68,7 @@ describe('RbacSeederService - Unit Tests', () => {
 
   it('seed tạo role-permission mapping đúng số lượng', async () => {
     await service.seed();
-    // WORKSPACE/ADMIN: 9, WORKSPACE/MEMBER: 1, PROJECT/OWNER: 6, PROJECT/MEMBER: 3, PROJECT/VIEWER: 1 => Tổng 20
-    expect(rolePermissionRepo.save).toHaveBeenCalledTimes(20);
+    // WORKSPACE/ADMIN: 10, WORKSPACE/MEMBER: 1, PROJECT/OWNER: 6, PROJECT/MEMBER: 3, PROJECT/VIEWER: 1 => Tổng 21
+    expect(rolePermissionRepo.save).toHaveBeenCalledTimes(21);
   });
 });

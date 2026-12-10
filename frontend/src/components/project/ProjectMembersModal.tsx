@@ -149,11 +149,11 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Query tìm kiếm người dùng từ Database theo từ khóa debounced
+  // Query tìm kiếm người dùng thuộc Workspace hiện tại theo từ khóa debounced
   const { data: searchResults = [], isFetching: isSearchingUsers } = useQuery({
-    queryKey: ['users-search', debouncedSearchQuery],
-    queryFn: () => userService.searchUsers(debouncedSearchQuery),
-    enabled: isOpen && debouncedSearchQuery.length >= 1,
+    queryKey: ['users-search', debouncedSearchQuery, effectiveWorkspaceId],
+    queryFn: () => userService.searchUsers(debouncedSearchQuery, effectiveWorkspaceId),
+    enabled: isOpen && debouncedSearchQuery.length >= 2,
     staleTime: 1000 * 30,
   })
 
@@ -450,13 +450,14 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
                                   const isAlreadyMember = projectMembers.some((m) => m.userId === user.id)
                                   const isSelf = user.id === currentUser?.id
                                   const isWorkspaceMember = workspaceMembers.some((wm) => wm.userId === user.id)
+                                  const isOutsideWorkspace = workspaceMembers.length > 0 && !isWorkspaceMember
                                   const initials = user.fullName ? user.fullName.slice(0, 2).toUpperCase() : 'U'
 
                                   return (
                                     <button
                                       key={user.id}
                                       type="button"
-                                      disabled={isAlreadyMember || isSelf}
+                                      disabled={isAlreadyMember || isSelf || isOutsideWorkspace}
                                       onClick={() => {
                                         setSelectedUser(user)
                                         setSelectedUserId(user.id)
@@ -464,7 +465,7 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
                                         setIsSearchPopupOpen(false)
                                       }}
                                       className={`w-full flex items-center justify-between p-2 rounded-lg text-left transition-all ${
-                                        isAlreadyMember || isSelf
+                                        isAlreadyMember || isSelf || isOutsideWorkspace
                                           ? 'opacity-40 cursor-not-allowed bg-slate-50/60'
                                           : 'hover:bg-indigo-50/50 hover:text-indigo-900 cursor-pointer'
                                       }`}
@@ -505,8 +506,8 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
                                             Workspace
                                           </span>
                                         ) : (
-                                          <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded">
-                                            Thành viên mới
+                                          <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 px-1.5 py-0.5 rounded">
+                                            Chưa thuộc Workspace
                                           </span>
                                         )}
                                       </div>

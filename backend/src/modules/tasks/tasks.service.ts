@@ -30,12 +30,7 @@ import {
 } from '../../common/dto/pagination-query.dto.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
-
-const STATUS_CATEGORY_ORDER: Record<StatusCategory, number> = {
-  [StatusCategory.TODO]: 0,
-  [StatusCategory.IN_PROGRESS]: 1,
-  [StatusCategory.DONE]: 2,
-};
+import { ProjectAccessResolver } from '../rbac/project-access-resolver.service.js';
 
 @Injectable()
 export class TasksService {
@@ -76,6 +71,8 @@ export class TasksService {
     @Optional()
     @InjectRepository(Sprint)
     private readonly sprintRepository?: Repository<Sprint>,
+    @Optional()
+    private readonly projectAccessResolver?: ProjectAccessResolver,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -83,12 +80,14 @@ export class TasksService {
   }
 
   private async findProjectEntity(identifier: string): Promise<Project | null> {
+    if (!identifier?.trim()) return null;
+    if (this.projectAccessResolver) {
+      return this.projectAccessResolver.resolveProject(identifier);
+    }
     if (this.isUuid(identifier)) {
       return this.projectRepository.findOne({ where: { id: identifier } });
     }
-    const byKey = await this.projectRepository.findOne({ where: { key: identifier.toUpperCase() } });
-    if (byKey) return byKey;
-    return this.projectRepository.findOne({ where: { id: identifier } });
+    return this.projectRepository.findOne({ where: { key: identifier.toUpperCase() } });
   }
 
   private async assertTaskInProject(task: Task, projectIdentifier?: string): Promise<void> {
@@ -194,22 +193,12 @@ export class TasksService {
     }
   }
 
-  private isBackwardStatusMove(fromStatus?: Status | null, toStatus?: Status | null): boolean {
-    if (!fromStatus || !toStatus) return false;
-    const fromOrder = STATUS_CATEGORY_ORDER[fromStatus.category] ?? 1;
-    const toOrder = STATUS_CATEGORY_ORDER[toStatus.category] ?? 1;
-    if (toOrder !== fromOrder) {
-      return toOrder < fromOrder;
-    }
-    return (toStatus.position ?? 0) < (fromStatus.position ?? 0);
-  }
-
   private async validateWorkflowTransition(
     projectId: string,
     fromStatus: Status | null | undefined,
     toStatus: Status,
     workType?: WorkType | null,
-  ): Promise<{ workflowWarning?: string }> {
+  ): Promise<void> {
     let workflowId = workType?.workflowId || null;
 
     if (!workflowId && this.workflowRepository) {
@@ -220,10 +209,10 @@ export class TasksService {
       workflowId = projectWorkflow?.id || null;
     }
 
-    if (!workflowId) return {};
+    if (!workflowId) return;
 
     const fromStatusId = fromStatus?.id;
-    if (!fromStatusId) return {};
+    if (!fromStatusId) return;
 
     // Khi workflow chưa có bất kỳ mũi tên quy trình nào (0 transitions),
     // coi như chưa áp đặt ràng buộc luồng và cho phép chuyển tự do mặc định.
@@ -232,7 +221,7 @@ export class TasksService {
         where: { workflowId },
       });
       if (configuredCount === 0) {
-        return {};
+        return;
       }
     }
 
@@ -245,18 +234,11 @@ export class TasksService {
     });
 
     if (!transition) {
-      if (this.isBackwardStatusMove(fromStatus, toStatus)) {
-        return {
-          workflowWarning: `Cảnh báo: Đã chuyển ngược từ '${fromStatus?.name || 'Hiện tại'}' về '${toStatus.name}' (ngoài luồng quy trình).`,
-        };
-      }
-
+      // Workflow nghiêm ngặt: chặn cứng (400 Bad Request) cho mọi chuyển trạng thái không có trong ma trận
       throw new BadRequestException(
         `Không thể chuyển trạng thái từ '${fromStatus?.name || 'Hiện tại'}' sang '${toStatus.name}' theo quy trình của dự án`,
       );
     }
-
-    return {};
   }
 
   private async syncTaskLabels(taskId: string, projectId: string, labelIds: string[]): Promise<void> {
@@ -867,7 +849,6 @@ export class TasksService {
     const previousStatusCategory = task.status?.category;
 
     // 1. Kiểm tra WorkflowTransition và WIP Limit nếu thay đổi statusId
-    let workflowWarning: string | undefined;
     if (dto.statusId !== undefined && dto.statusId !== task.status_id) {
       const toStatus = await this.statusRepository.findOne({
         where: { id: dto.statusId, project_id: task.project_id },
@@ -877,13 +858,12 @@ export class TasksService {
       }
 
       // Kiểm tra Workflow Transition (ưu tiên workflow của workType, fallback về workflow duy nhất của dự án)
-      const validation = await this.validateWorkflowTransition(
+      await this.validateWorkflowTransition(
         task.project_id,
         task.status || ({ id: task.status_id } as Status),
         toStatus,
         task.type,
       );
-      workflowWarning = validation.workflowWarning;
 
       // Kiểm tra WIP Limit theo phương pháp quản lý
       const project = await this.projectRepository.findOne({
@@ -1035,7 +1015,7 @@ export class TasksService {
       task: updated,
       actorId: userId,
     });
-    return workflowWarning ? { ...updated, workflowWarning } : updated;
+    return updated;
   }
 
   async moveTask(
@@ -1097,7 +1077,7 @@ export class TasksService {
     }
 
     // Bước 1: Kiểm tra Workflow Transition (ưu tiên workflow của workType, fallback về workflow duy nhất của dự án)
-    const { workflowWarning } = await this.validateWorkflowTransition(
+    await this.validateWorkflowTransition(
       effectiveProjectId,
       task.status || ({ id: task.status_id } as Status),
       toStatus,
@@ -1145,7 +1125,7 @@ export class TasksService {
       task: updated,
       actorId: userId,
     });
-    return workflowWarning ? { ...updated, workflowWarning } : updated;
+    return updated;
   }
 
   private async canModerateTasks(projectId: string, userId: string): Promise<boolean> {

@@ -398,15 +398,26 @@ describe('AuthService', () => {
       expect(result.user.email).toBe('existing.inactive@example.com');
     });
 
-    it('authenticates with accessToken via Google userinfo endpoint', async () => {
-      const mockFetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          email: 'access.token@example.com',
-          email_verified: true,
-          name: 'Access Token User',
-          picture: 'https://pic.url',
-        }),
+    it('authenticates with accessToken via Google tokeninfo (aud check) and userinfo endpoint', async () => {
+      const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('/oauth2/v3/tokeninfo')) {
+          return {
+            ok: true,
+            json: async () => ({
+              aud: 'mock-google-client-id',
+              azp: 'mock-google-client-id',
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            email: 'access.token@example.com',
+            email_verified: true,
+            name: 'Access Token User',
+            picture: 'https://pic.url',
+          }),
+        };
       });
       global.fetch = mockFetch;
 
@@ -414,10 +425,26 @@ describe('AuthService', () => {
 
       const result = await service.googleLogin({ accessToken: 'valid-access-token' });
       expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('https://www.googleapis.com/oauth2/v3/tokeninfo'),
+      );
+      expect(mockFetch).toHaveBeenCalledWith(
         'https://www.googleapis.com/oauth2/v3/userinfo',
         expect.any(Object),
       );
       expect(result.user.email).toBe('access.token@example.com');
+    });
+
+    it('rejects Google accessToken when aud/azp does not match GOOGLE_CLIENT_ID', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          aud: 'other-attacker-app-client-id',
+        }),
+      });
+
+      await expect(
+        service.googleLogin({ accessToken: 'stolen-other-app-token' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
 
     it('throws UnauthorizedException if Google userinfo request fails', async () => {

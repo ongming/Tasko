@@ -6,6 +6,7 @@ export class WorkspaceResponseDto {
   slug: string;
   description: string | null;
   role: WorkspaceRole;
+  permissions?: string[];
   ownerId: string;
   memberCount?: number;
   createdAt: Date;

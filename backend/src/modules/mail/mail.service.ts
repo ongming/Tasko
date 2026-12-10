@@ -17,6 +17,29 @@ export class MailService implements IMailService {
     this.initTransporter();
   }
 
+  private escapeHtml(value: string | null | undefined): string {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private sanitizeHttpUrl(url: string | null | undefined): string | null {
+    const trimmed = url?.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return this.escapeHtml(parsed.toString());
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Khởi tạo kết nối Brevo SMTP từ cấu hình file .env
    */
@@ -38,7 +61,7 @@ export class MailService implements IMailService {
       this.logger.log(`Brevo SMTP đã kết nối thành công với tài khoản: ${user} (port ${port})`);
     } else {
       this.logger.warn(
-        'Chưa cấu hình SMTP_USER và SMTP_PASS trong .env! Link kích hoạt sẽ được in trực tiếp ra Terminal.',
+        'Chưa cấu hình SMTP_USER và SMTP_PASS trong .env! Các email sẽ không thể gửi ra ngoài.',
       );
     }
   }
@@ -80,42 +103,39 @@ export class MailService implements IMailService {
   }
 
   /**
-   * Gửi email kích hoạt tài khoản Tasko qua Brevo
+   * Gửi email kích hoạt tài khoản Tasko qua Brevo (KHÔNG ghi log token plaintext)
    */
   async sendVerificationEmail(to: string, name: string, token: string): Promise<void> {
     const frontendUrl = this.configService.get<string>(
       'FRONTEND_URL',
       'http://localhost:5173',
     );
-    const verificationUrl = `${frontendUrl}/verify-email?token=${token}`;
+    const verificationUrl = `${frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
+    const safeName = this.escapeHtml(name);
+    const safeVerificationUrl = this.escapeHtml(verificationUrl);
 
-    // Luôn in link ra console Terminal trong môi trường dev để test tức thì
-    this.logger.log(`\n===============================================================`);
-    this.logger.log(` [TASK - XÁC THỰC EMAIL CHO]: ${to}`);
-    this.logger.log(` Link kích hoạt tài khoản:`);
-    this.logger.log(`   ${verificationUrl}`);
-    this.logger.log(`===============================================================\n`);
+    this.logger.log(`Đang gửi email xác thực tài khoản tới: ${to}`);
 
     const htmlContent = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 24px; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0;">
         <div style="margin-bottom: 24px; text-align: center;">
           <h1 style="color: #0f172a; font-size: 26px; font-weight: 800; margin: 0;">Tasko</h1>
-          <p style="color: #64748b; font-size: 14px; margin-top: 4px;">Nền tảng Quản trị Dự án & Công việc Agile</p>
+          <p style="color: #64748b; font-size: 14px; margin-top: 4px;">Nền tảng Quản trị Dự án &amp; Công việc Agile</p>
         </div>
         
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 24px; margin-bottom: 24px;">
-          <h2 style="color: #1e293b; font-size: 18px; font-weight: 600; margin-top: 0;">Xin chào ${name},</h2>
+          <h2 style="color: #1e293b; font-size: 18px; font-weight: 600; margin-top: 0;">Xin chào ${safeName},</h2>
           <p style="color: #475569; font-size: 15px; line-height: 1.6; margin-bottom: 20px;">
             Cảm ơn bạn đã đăng ký tài khoản tại <strong>Tasko</strong>. Để bắt đầu quản lý dự án cùng đội ngũ, vui lòng nhấn vào nút bên dưới để xác thực địa chỉ email của bạn:
           </p>
           <div style="text-align: center; margin: 28px 0;">
-            <a href="${verificationUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 28px; font-size: 15px; font-weight: 600; text-decoration: none; border-radius: 8px; display: inline-block; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">
+            <a href="${safeVerificationUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 28px; font-size: 15px; font-weight: 600; text-decoration: none; border-radius: 8px; display: inline-block; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">
               Kích hoạt tài khoản ngay
             </a>
           </div>
           <p style="color: #64748b; font-size: 13px; line-height: 1.5; margin-bottom: 0;">
             <em>Lưu ý: Link kích hoạt này sẽ hết hạn trong vòng <strong>24 giờ</strong>. Nếu nút bấm không hoạt động, bạn có thể sao chép liên kết sau dán vào trình duyệt:</em><br>
-            <a href="${verificationUrl}" style="color: #2563eb; word-break: break-all;">${verificationUrl}</a>
+            <a href="${safeVerificationUrl}" style="color: #2563eb; word-break: break-all;">${safeVerificationUrl}</a>
           </p>
         </div>
 
@@ -135,16 +155,13 @@ export class MailService implements IMailService {
   }
 
   /**
-   * Gửi email chứa mã OTP để đặt lại mật khẩu
+   * Gửi email chứa mã OTP để đặt lại mật khẩu (KHÔNG ghi log OTP plaintext)
    */
   async sendPasswordResetOtpEmail(to: string, name: string, otp: string): Promise<void> {
-    // Luôn in OTP ra console Terminal trong môi trường dev để test tức thì
-    this.logger.log(`\n===============================================================`);
-    this.logger.log(` [TASK - ĐẶT LẠI MẬT KHẨU CHO]: ${to}`);
-    this.logger.log(` Mã OTP đặt lại mật khẩu:`);
-    this.logger.log(`   ${otp}`);
-    this.logger.log(` (Mã có hiệu lực trong 15 phút)`);
-    this.logger.log(`===============================================================\n`);
+    const safeName = this.escapeHtml(name);
+    const safeOtp = this.escapeHtml(otp);
+
+    this.logger.log(`Đang gửi email mã OTP đặt lại mật khẩu tới: ${to}`);
 
     const htmlContent = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 24px; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0;">
@@ -154,13 +171,13 @@ export class MailService implements IMailService {
         </div>
 
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 24px; margin-bottom: 24px;">
-          <h2 style="color: #1e293b; font-size: 18px; font-weight: 600; margin-top: 0;">Xin chào ${name},</h2>
+          <h2 style="color: #1e293b; font-size: 18px; font-weight: 600; margin-top: 0;">Xin chào ${safeName},</h2>
           <p style="color: #475569; font-size: 15px; line-height: 1.6; margin-bottom: 20px;">
             Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>Tasko</strong> của bạn. Vui lòng sử dụng mã OTP bên dưới để xác nhận:
           </p>
           <div style="text-align: center; margin: 28px 0;">
             <div style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 16px 40px; font-size: 32px; font-weight: 800; letter-spacing: 10px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">
-              ${otp}
+              ${safeOtp}
             </div>
           </div>
           <p style="color: #64748b; font-size: 13px; line-height: 1.5; margin-bottom: 0; text-align: center;">
@@ -196,25 +213,28 @@ export class MailService implements IMailService {
       return { sent: false, error: 'Không có công việc cần nhắc.' };
     }
 
-    this.logger.log(`\n===============================================================`);
-    this.logger.log(` [TASKO - NHẮC HẠN CÔNG VIỆC CHO]: ${to} (${tasks.length} task)`);
-    tasks.forEach((t) => this.logger.log(`  - [${t.taskKey}] ${t.title} (${t.dueDateLabel})`));
-    this.logger.log(`===============================================================\n`);
+    const safeName = this.escapeHtml(name);
+    this.logger.log(`Đang gửi email nhắc hạn công việc tới: ${to} (${tasks.length} task)`);
 
     const itemsHtml = tasks
-      .map(
-        (t) => `
+      .map((t) => {
+        const safeKey = this.escapeHtml(t.taskKey);
+        const safeTitle = this.escapeHtml(t.title);
+        const safeProjectName = this.escapeHtml(t.projectName);
+        const safeDueDateLabel = this.escapeHtml(t.dueDateLabel);
+        const safeUrl = this.sanitizeHttpUrl(t.url);
+        return `
           <li style="margin-bottom: 10px; padding: 10px 12px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;">
             <div style="font-size: 13px; color: #0f172a; font-weight: 600;">
-              <span style="font-family: monospace; color: #4f46e5;">${t.taskKey}</span> · ${t.title}
+              <span style="font-family: monospace; color: #4f46e5;">${safeKey}</span> · ${safeTitle}
             </div>
             <div style="font-size: 12px; color: #64748b; margin-top: 4px;">
-              Dự án: <strong>${t.projectName}</strong> · Hạn chót: <strong style="color: #d97706;">${t.dueDateLabel}</strong>
-              ${t.url ? ` · <a href="${t.url}" style="color: #4f46e5; text-decoration: none; font-weight: 600;">Mở công việc →</a>` : ''}
+              Dự án: <strong>${safeProjectName}</strong> · Hạn chót: <strong style="color: #d97706;">${safeDueDateLabel}</strong>
+              ${safeUrl ? ` · <a href="${safeUrl}" style="color: #4f46e5; text-decoration: none; font-weight: 600;">Mở công việc →</a>` : ''}
             </div>
           </li>
-        `,
-      )
+        `;
+      })
       .join('');
 
     const htmlContent = `
@@ -224,7 +244,7 @@ export class MailService implements IMailService {
           <p style="color: #64748b; font-size: 13px; margin-top: 4px;">Nhắc nhở công việc sắp đến hạn</p>
         </div>
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-          <h2 style="color: #1e293b; font-size: 16px; font-weight: 600; margin-top: 0;">Xin chào ${name},</h2>
+          <h2 style="color: #1e293b; font-size: 16px; font-weight: 600; margin-top: 0;">Xin chào ${safeName},</h2>
           <p style="color: #475569; font-size: 14px; line-height: 1.6; margin-bottom: 14px;">
             Bạn có <strong>${tasks.length} công việc</strong> đã quá hạn hoặc sắp đến hạn. Hãy kiểm tra và cập nhật tiến độ nhé:
           </p>
@@ -250,9 +270,14 @@ export class MailService implements IMailService {
    * Gửi email thông báo khi người dùng được giao công việc mới
    */
   async sendTaskAssignedEmail(input: TaskAssignedEmailInput): Promise<MailSendResult> {
-    this.logger.log(
-      `[TASKO - GIAO VIỆC]: ${input.to} <- [${input.taskKey}] ${input.title}`,
-    );
+    const safeAssigneeName = this.escapeHtml(input.assigneeName);
+    const safeProjectName = this.escapeHtml(input.projectName);
+    const safeTaskKey = this.escapeHtml(input.taskKey);
+    const safeTitle = this.escapeHtml(input.title);
+    const safeDueDateLabel = input.dueDateLabel ? this.escapeHtml(input.dueDateLabel) : null;
+    const safeUrl = this.sanitizeHttpUrl(input.url);
+
+    this.logger.log(`Đang gửi email giao việc [${input.taskKey}] tới: ${input.to}`);
 
     const htmlContent = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 28px 24px; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0;">
@@ -261,24 +286,24 @@ export class MailService implements IMailService {
           <p style="color: #64748b; font-size: 13px; margin-top: 4px;">Thông báo phân công công việc</p>
         </div>
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-          <h2 style="color: #1e293b; font-size: 16px; font-weight: 600; margin-top: 0;">Xin chào ${input.assigneeName},</h2>
+          <h2 style="color: #1e293b; font-size: 16px; font-weight: 600; margin-top: 0;">Xin chào ${safeAssigneeName},</h2>
           <p style="color: #475569; font-size: 14px; line-height: 1.6; margin-bottom: 14px;">
-            Bạn vừa được giao một công việc mới trong dự án <strong>${input.projectName}</strong>:
+            Bạn vừa được giao một công việc mới trong dự án <strong>${safeProjectName}</strong>:
           </p>
           <div style="padding: 12px 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px;">
             <div style="font-size: 14px; color: #0f172a; font-weight: 600;">
-              <span style="font-family: monospace; color: #4f46e5;">${input.taskKey}</span> · ${input.title}
+              <span style="font-family: monospace; color: #4f46e5;">${safeTaskKey}</span> · ${safeTitle}
             </div>
             ${
-              input.dueDateLabel
-                ? `<div style="font-size: 12px; color: #64748b; margin-top: 6px;">Hạn chót: <strong style="color: #d97706;">${input.dueDateLabel}</strong></div>`
+              safeDueDateLabel
+                ? `<div style="font-size: 12px; color: #64748b; margin-top: 6px;">Hạn chót: <strong style="color: #d97706;">${safeDueDateLabel}</strong></div>`
                 : ''
             }
           </div>
           ${
-            input.url
+            safeUrl
               ? `<div style="text-align: center; margin-top: 20px;">
-                  <a href="${input.url}" style="background-color: #4f46e5; color: #ffffff; padding: 10px 22px; font-size: 14px; font-weight: 600; text-decoration: none; border-radius: 8px; display: inline-block;">
+                  <a href="${safeUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 10px 22px; font-size: 14px; font-weight: 600; text-decoration: none; border-radius: 8px; display: inline-block;">
                     Mở công việc
                   </a>
                 </div>`

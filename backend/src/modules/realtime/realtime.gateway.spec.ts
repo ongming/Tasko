@@ -1,17 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ForbiddenException } from '@nestjs/common';
 import { RealtimeGateway } from './realtime.gateway.js';
-import { Project } from '../projects/entities/project.entity.js';
-import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
-import { ProjectMember } from '../projects/entities/project-member.entity.js';
 
 describe('RealtimeGateway - Unit Tests', () => {
   let gateway: RealtimeGateway;
   let jwtService: any;
   let configService: any;
-  let dataSource: any;
-  let projectRepo: any;
-  let wsMemberRepo: any;
-  let projMemberRepo: any;
+  let projectAccessResolver: any;
 
   beforeEach(() => {
     jwtService = {
@@ -20,28 +15,19 @@ describe('RealtimeGateway - Unit Tests', () => {
     configService = {
       get: vi.fn().mockReturnValue('test-secret'),
     };
-    projectRepo = {
-      findOne: vi.fn(),
-    };
-    wsMemberRepo = {
-      findOne: vi.fn(),
-    };
-    projMemberRepo = {
-      findOne: vi.fn(),
-    };
-    dataSource = {
-      getRepository: vi.fn((entity: any) => {
-        if (entity === Project) return projectRepo;
-        if (entity === WorkspaceMember) return wsMemberRepo;
-        if (entity === ProjectMember) return projMemberRepo;
-        return null;
-      }),
+    projectAccessResolver = {
+      isUuid: vi.fn((val: string) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val),
+      ),
+      isUserActive: vi.fn().mockResolvedValue(true),
+      resolveProject: vi.fn(),
+      assertProjectAccess: vi.fn(),
     };
 
-    gateway = new RealtimeGateway(jwtService, configService, dataSource);
+    gateway = new RealtimeGateway(jwtService, configService, projectAccessResolver);
   });
 
-  it('ngắt kết nối socket khi thiếu hoặc sai JWT token', async () => {
+  it('ngắt kết nối socket khi thiếu hoặc sai JWT token hoặc tài khoản bị vô hiệu hóa', async () => {
     const clientNoToken: any = {
       handshake: { auth: {}, headers: {} },
       data: {},
@@ -62,10 +48,25 @@ describe('RealtimeGateway - Unit Tests', () => {
 
     await gateway.handleConnection(clientBadToken);
     expect(clientBadToken.disconnect).toHaveBeenCalledWith(true);
+
+    jwtService.verifyAsync.mockResolvedValueOnce({ sub: 'inactive-user' });
+    projectAccessResolver.isUserActive.mockResolvedValueOnce(false);
+    const clientInactive: any = {
+      handshake: { auth: { token: 'valid.jwt' }, headers: {} },
+      data: {},
+      join: vi.fn(),
+      disconnect: vi.fn(),
+    };
+
+    await gateway.handleConnection(clientInactive);
+    expect(clientInactive.disconnect).toHaveBeenCalledWith(true);
+    expect(clientInactive.join).not.toHaveBeenCalled();
   });
 
-  it('xác thực JWT hợp lệ và tự động join room user:<id>', async () => {
+  it('xác thực JWT hợp lệ + tài khoản đang hoạt động và tự động join room user:<id>', async () => {
     jwtService.verifyAsync.mockResolvedValue({ sub: 'user-123' });
+    projectAccessResolver.isUserActive.mockResolvedValue(true);
+
     const client: any = {
       handshake: { auth: { token: 'valid.jwt' }, headers: {} },
       data: {},
@@ -80,13 +81,14 @@ describe('RealtimeGateway - Unit Tests', () => {
     expect(client.disconnect).not.toHaveBeenCalled();
   });
 
-  it('cho phép thành viên hợp lệ join room project:<id> và từ chối người ngoài', async () => {
-    projectRepo.findOne.mockResolvedValue({
+  it('cho phép thành viên dự án join room project:<id> và từ chối người không thuộc dự án kín', async () => {
+    const mockProject = {
       id: 'proj-1',
       key: 'TASKO',
       workspace_id: 'ws-1',
       owner_id: 'owner-1',
-    });
+    };
+    projectAccessResolver.resolveProject.mockResolvedValue(mockProject);
 
     const client: any = {
       data: { userId: 'user-123' },
@@ -94,18 +96,38 @@ describe('RealtimeGateway - Unit Tests', () => {
       leave: vi.fn().mockResolvedValue(undefined),
     };
 
-    // Không thuộc workspace & không thuộc project -> từ chối
-    wsMemberRepo.findOne.mockResolvedValue(null);
-    projMemberRepo.findOne.mockResolvedValue(null);
-    const denied = await gateway.handleJoinProject(client, 'TASKO');
+    // Không thuộc project_members -> assertProjectAccess ném ForbiddenException -> từ chối
+    projectAccessResolver.assertProjectAccess.mockRejectedValueOnce(
+      new ForbiddenException('Bạn không phải là thành viên của dự án này!'),
+    );
+    const denied = await gateway.handleJoinProject(client, {
+      projectId: 'TASKO',
+      workspaceSlug: 'ws-1',
+    });
     expect(denied).toEqual({ ok: false });
     expect(client.join).not.toHaveBeenCalled();
 
-    // Thuộc workspace -> cho phép join room project:proj-1
-    wsMemberRepo.findOne.mockResolvedValue({ workspace_id: 'ws-1', user_id: 'user-123' });
-    const allowed = await gateway.handleJoinProject(client, 'TASKO');
+    // Có quyền PROJECT_VIEW_ONLY -> cho phép join room project:proj-1
+    projectAccessResolver.assertProjectAccess.mockResolvedValueOnce({
+      project: mockProject,
+    });
+    const allowed = await gateway.handleJoinProject(client, {
+      projectId: 'TASKO',
+      workspaceSlug: 'ws-1',
+    });
     expect(allowed).toEqual({ ok: true, projectId: 'proj-1' });
     expect(client.join).toHaveBeenCalledWith('project:proj-1');
+  });
+
+  it('evictUserFromProjects buộc các socket của user rời khỏi danh sách room project:<id>', async () => {
+    const socketsLeaveMock = vi.fn();
+    const inMock = vi.fn().mockReturnValue({ socketsLeave: socketsLeaveMock });
+    gateway.server = { in: inMock } as any;
+
+    await gateway.evictUserFromProjects('user-removed', ['proj-1', 'proj-2']);
+
+    expect(inMock).toHaveBeenCalledWith('user:user-removed');
+    expect(socketsLeaveMock).toHaveBeenCalledWith(['project:proj-1', 'project:proj-2']);
   });
 
   it('emitToProject và emitToUser phát đúng room và payload', () => {

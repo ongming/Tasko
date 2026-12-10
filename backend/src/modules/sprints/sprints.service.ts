@@ -11,6 +11,7 @@ import { Task } from '../tasks/entities/task.entity.js';
 import { Project, ProjectMethodology } from '../projects/entities/project.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { ProjectAccessResolver } from '../rbac/project-access-resolver.service.js';
 import {
   CreateSprintDto,
   UpdateSprintDto,
@@ -29,6 +30,8 @@ export class SprintsService {
     private readonly projectRepository: Repository<Project>,
     @Optional()
     private readonly realtimeGateway?: RealtimeGateway,
+    @Optional()
+    private readonly projectAccessResolver?: ProjectAccessResolver,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -44,13 +47,14 @@ export class SprintsService {
   }
 
   private async findProjectEntity(identifier: string): Promise<Project | null> {
-    if (!identifier) return null;
+    if (!identifier?.trim()) return null;
+    if (this.projectAccessResolver) {
+      return this.projectAccessResolver.resolveProject(identifier);
+    }
     if (this.isUuid(identifier)) {
       return this.projectRepository.findOne({ where: { id: identifier } });
     }
-    const byKey = await this.projectRepository.findOne({ where: { key: identifier.toUpperCase() } });
-    if (byKey) return byKey;
-    return this.projectRepository.findOne({ where: { id: identifier } });
+    return this.projectRepository.findOne({ where: { key: identifier.toUpperCase() } });
   }
 
   private async findSprintInProject(sprintId: string, projectIdentifier?: string): Promise<Sprint> {

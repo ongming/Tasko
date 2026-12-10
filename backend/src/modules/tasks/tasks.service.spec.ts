@@ -391,7 +391,7 @@ describe('TasksService - Unit Tests', () => {
       expect(taskRepo.save).toHaveBeenCalled();
     });
 
-    it('cho phép kéo ngược về trạng thái trước đó ngoài luồng quy trình nhưng trả về workflowWarning', async () => {
+    it('chặn cứng (400 BadRequestException) khi kéo ngược về trạng thái trước đó nếu không có trong ma trận Workflow', async () => {
       const mockTask = {
         id: mockTaskId,
         project_id: mockProjectId,
@@ -413,18 +413,16 @@ describe('TasksService - Unit Tests', () => {
         project_id: mockProjectId,
       } as Status;
 
-      vi.mocked(taskRepo.findOne!)
-        .mockResolvedValueOnce(mockTask)
-        .mockResolvedValueOnce({ ...mockTask, status_id: 'status-todo', status: todoStatus });
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce(mockTask);
       vi.mocked(statusRepo.findOne!).mockResolvedValue(todoStatus);
       vi.mocked(workflowTransitionRepo.findOne!).mockResolvedValue(null);
 
-      const result = await service.moveTask('user-1', mockTaskId, {
-        toStatusId: 'status-todo',
-      });
-
-      expect((result as any).workflowWarning).toContain('Cảnh báo');
-      expect(taskRepo.save).toHaveBeenCalled();
+      await expect(
+        service.moveTask('user-1', mockTaskId, {
+          toStatusId: 'status-todo',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(taskRepo.save).not.toHaveBeenCalled();
     });
 
     it('ném BadRequestException khi chuyển sang cột đích đã đạt giới hạn WIP limit', async () => {

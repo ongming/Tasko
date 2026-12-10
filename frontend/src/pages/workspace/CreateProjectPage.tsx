@@ -48,7 +48,29 @@ export const CreateProjectPage: React.FC = () => {
     memberSearchQuery,
     searchedUsers,
     isSearchingMembers,
+    canCreateProject,
+    isCheckingPermission,
   } = state
+
+  if (!isCheckingPermission && !canCreateProject) {
+    return (
+      <div className="fixed inset-0 z-50 bg-white flex flex-col items-center justify-center p-6">
+        <div className="max-w-md w-full bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center shadow-sm space-y-4">
+          <h1 className="text-lg font-bold text-slate-900">Không có quyền tạo dự án mới</h1>
+          <p className="text-sm text-slate-600">
+            Chỉ Chủ sở hữu, Quản trị viên hoặc vai trò được cấp quyền tạo dự án trong không gian làm việc mới có thể khởi tạo dự án mới.
+          </p>
+          <button
+            type="button"
+            onClick={actions.handleClose}
+            className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+          >
+            Quay lại không gian làm việc
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-white flex flex-col overflow-y-auto select-none animate-in fade-in duration-150">

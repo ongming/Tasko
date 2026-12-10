@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -31,6 +33,15 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       load: [databaseConfig, jwtConfig, cloudinaryConfig],
     }),
     ScheduleModule.forRoot(),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 120,
+        skipIf: () =>
+          process.env.NODE_ENV === 'test' &&
+          process.env.ENABLE_THROTTLE_IN_TEST !== 'true',
+      },
+    ]),
 
     // 2. Cấu hình kết nối PostgreSQL qua TypeORM (đọc từ file config riêng biệt)
     TypeOrmModule.forRootAsync({
@@ -81,6 +92,12 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RealtimeModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}

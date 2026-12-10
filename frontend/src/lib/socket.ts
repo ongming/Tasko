@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client'
 import { useAuthStore } from '@/stores/authStore'
+import { getActiveWorkspaceSlugFromUrl } from '@/lib/api'
 import type { NotificationItem } from '@/types/notification'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'
@@ -14,8 +15,16 @@ function ensureAuthSubscription() {
   authSubscribed = true
 
   useAuthStore.subscribe((state, prevState) => {
-    if (state.accessToken === prevState.accessToken && state.isAuthenticated === prevState.isAuthenticated) {
+    const userChanged = state.user?.id !== prevState.user?.id
+    if (
+      state.accessToken === prevState.accessToken &&
+      state.isAuthenticated === prevState.isAuthenticated &&
+      !userChanged
+    ) {
       return
+    }
+    if (!state.isAuthenticated || userChanged) {
+      joinedProjectCounts.clear()
     }
     if (!socketInstance) return
 
@@ -46,9 +55,13 @@ export function getRealtimeSocket(): Socket | null {
     })
 
     socketInstance.on('connect', () => {
+      const workspaceSlug = getActiveWorkspaceSlugFromUrl()
       joinedProjectCounts.forEach((count, key) => {
         if (count > 0) {
-          socketInstance?.emit('project:join', key)
+          socketInstance?.emit('project:join', {
+            projectId: key,
+            ...(workspaceSlug ? { workspaceSlug } : {}),
+          })
         }
       })
     })
@@ -92,7 +105,11 @@ export function subscribeProjectRealtime(
   const prevCount = joinedProjectCounts.get(projectIdOrKey) || 0
   joinedProjectCounts.set(projectIdOrKey, prevCount + 1)
   if (prevCount === 0) {
-    socket.emit('project:join', projectIdOrKey)
+    const workspaceSlug = getActiveWorkspaceSlugFromUrl()
+    socket.emit('project:join', {
+      projectId: projectIdOrKey,
+      ...(workspaceSlug ? { workspaceSlug } : {}),
+    })
   }
 
   const handleTask = (payload: ProjectRealtimeEventPayload) => handlers.onTaskChange?.(payload)
@@ -121,7 +138,11 @@ export function subscribeProjectRealtime(
     const current = joinedProjectCounts.get(projectIdOrKey) || 1
     if (current <= 1) {
       joinedProjectCounts.delete(projectIdOrKey)
-      socket.emit('project:leave', projectIdOrKey)
+      const workspaceSlug = getActiveWorkspaceSlugFromUrl()
+      socket.emit('project:leave', {
+        projectId: projectIdOrKey,
+        ...(workspaceSlug ? { workspaceSlug } : {}),
+      })
     } else {
       joinedProjectCounts.set(projectIdOrKey, current - 1)
     }

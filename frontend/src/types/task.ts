@@ -74,7 +74,6 @@ export interface TaskItem {
   dueDate?: string | null;
   customFields?: TaskCustomFieldValue[];
   labels?: ProjectLabel[];
-  workflowWarning?: string;
   createdAt: string;
   updatedAt: string;
 }

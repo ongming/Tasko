@@ -251,6 +251,13 @@ describe('ProjectsService - Unit Tests', () => {
       expect(workspaceRepo.findOne).toHaveBeenCalledWith({ where: { id: mockWorkspaceId } });
       expect(memberRepo.findOne).toHaveBeenCalledWith({
         where: { workspace_id: mockWorkspaceId, user_id: mockUserId },
+        relations: {
+          roleEntity: {
+            rolePermissions: {
+              permission: true,
+            },
+          },
+        },
       });
       expect(mockQueryRunner.manager.create).toHaveBeenCalledWith(
         Project,
@@ -273,7 +280,7 @@ describe('ProjectsService - Unit Tests', () => {
       memberRepo.findOne = vi.fn().mockResolvedValue({
         workspace_id: mockWorkspaceId,
         user_id: mockUserId,
-        role: WorkspaceRole.MEMBER,
+        role: WorkspaceRole.ADMIN,
       });
       projectRepo.findOne = vi.fn().mockResolvedValue(null);
 
@@ -298,8 +305,8 @@ describe('ProjectsService - Unit Tests', () => {
 
       const savedExtraMembers: any[] = [];
       mockQueryRunner.manager.find = vi.fn().mockImplementation(async (entity: any) => {
-        if (entity === User || entity?.name === 'User') {
-          return [{ id: 'user-2' }];
+        if (entity === WorkspaceMember || entity?.name === 'WorkspaceMember') {
+          return [{ workspace_id: mockWorkspaceId, user_id: 'user-2' }];
         }
         if (entity === Role || entity?.name === 'Role') {
           return [
@@ -361,12 +368,15 @@ describe('ProjectsService - Unit Tests', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('ném ForbiddenException khi thành viên có vai trò VIEWER (chỉ xem)', async () => {
+    it('ném ForbiddenException khi thành viên thường (MEMBER/VIEWER) không có quyền WORKSPACE_PROJECT_CREATE', async () => {
       workspaceRepo.findOne = vi.fn().mockResolvedValue({ id: mockWorkspaceId });
       memberRepo.findOne = vi.fn().mockResolvedValue({
         workspace_id: mockWorkspaceId,
         user_id: mockUserId,
-        role: WorkspaceRole.VIEWER,
+        role: WorkspaceRole.MEMBER,
+        roleEntity: {
+          rolePermissions: [{ permission: { code: 'WORKSPACE_PROJECT_VIEW' } }],
+        },
       });
 
       await expect(
@@ -375,7 +385,7 @@ describe('ProjectsService - Unit Tests', () => {
           key: 'TEST',
           workspaceId: mockWorkspaceId,
         }),
-      ).rejects.toThrow('Thành viên chỉ xem (VIEWER) không có quyền tạo dự án mới!');
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('ném ConflictException khi mã dự án (Key) đã tồn tại trong cùng Workspace', async () => {
@@ -406,19 +416,29 @@ describe('ProjectsService - Unit Tests', () => {
   // 3. READ QUERIES (findAllByWorkspace, findById)
   // =========================================================
   describe('findAllByWorkspace & findById', () => {
-    it('lấy danh sách dự án thành công khi user là thành viên', async () => {
+    it('lấy danh sách dự án theo cơ chế Private (MEMBER chỉ thấy dự án tham gia, ADMIN thấy tất cả)', async () => {
       memberRepo.findOne = vi.fn().mockResolvedValue({
         workspace_id: mockWorkspaceId,
         user_id: mockUserId,
+        role: WorkspaceRole.MEMBER,
       });
       projectRepo.find = vi.fn().mockResolvedValue([
         { id: 'p1', name: 'P1', key: 'P1', workspace_id: mockWorkspaceId, owner_id: mockUserId },
-        { id: 'p2', name: 'P2', key: 'P2', workspace_id: mockWorkspaceId, owner_id: mockUserId },
+        { id: 'p2', name: 'P2', key: 'P2', workspace_id: mockWorkspaceId, owner_id: 'other-owner' },
       ]);
+      projectMemberRepo.find = vi.fn().mockResolvedValue([{ project_id: 'p1', user_id: mockUserId }]);
 
-      const list = await service.findAllByWorkspace(mockUserId, mockWorkspaceId);
-      expect(list.length).toBe(2);
-      expect(list[0].key).toBe('P1');
+      const memberList = await service.findAllByWorkspace(mockUserId, mockWorkspaceId);
+      expect(memberList.length).toBe(1);
+      expect(memberList[0].key).toBe('P1');
+
+      memberRepo.findOne = vi.fn().mockResolvedValue({
+        workspace_id: mockWorkspaceId,
+        user_id: mockUserId,
+        role: WorkspaceRole.OWNER,
+      });
+      const ownerList = await service.findAllByWorkspace(mockUserId, mockWorkspaceId);
+      expect(ownerList.length).toBe(2);
     });
 
     it('chặn truy cập danh sách dự án nếu không thuộc workspace', async () => {
@@ -436,7 +456,7 @@ describe('ProjectsService - Unit Tests', () => {
       expect(list).toEqual([]);
     });
 
-    it('lấy chi tiết dự án theo ID thành công', async () => {
+    it('lấy chi tiết dự án theo ID thành công khi user thuộc project_members', async () => {
       projectRepo.findOne = vi.fn().mockResolvedValue({
         id: 'proj-1',
         name: 'Project One',
@@ -447,6 +467,12 @@ describe('ProjectsService - Unit Tests', () => {
       memberRepo.findOne = vi.fn().mockResolvedValue({
         workspace_id: mockWorkspaceId,
         user_id: mockUserId,
+        role: WorkspaceRole.MEMBER,
+      });
+      projectMemberRepo.findOne = vi.fn().mockResolvedValue({
+        project_id: 'proj-1',
+        user_id: mockUserId,
+        role: ProjectRole.OWNER,
       });
 
       const result = await service.findById(mockUserId, 'proj-1');
@@ -508,6 +534,11 @@ describe('ProjectsService - Unit Tests', () => {
         user_id: mockUserId,
         role: WorkspaceRole.MEMBER,
       } as WorkspaceMember);
+      vi.mocked(projectMemberRepo.findOne!).mockResolvedValue({
+        project_id: 'proj-1',
+        user_id: mockUserId,
+        role: ProjectRole.OWNER,
+      } as ProjectMember);
 
       await service.delete(mockUserId, 'proj-1');
       expect(projectRepo.softRemove).toHaveBeenCalledWith(mockProj);
@@ -550,16 +581,17 @@ describe('ProjectsService - Unit Tests', () => {
       expect(projectMemberRepo.save).toHaveBeenCalled();
     });
 
-    it('addProjectMember: tự động bổ sung vào Workspace nếu người dùng chưa thuộc Workspace', async () => {
+    it('addProjectMember: chặn thêm người dùng chưa thuộc Workspace (chống leo thang quyền)', async () => {
       vi.mocked(projectRepo.findOne!).mockResolvedValue({ id: projId, workspace_id: mockWorkspaceId } as Project);
       vi.mocked(roleRepo.findOne!).mockResolvedValue({ id: roleId, name: 'MEMBER', scope: RoleScope.PROJECT } as Role);
       vi.mocked(userRepo.findOne!).mockResolvedValue({ id: targetUserId, email: 'outsider@example.com' } as User);
       vi.mocked(memberRepo.findOne!).mockResolvedValue(null); // Chưa thuộc workspace!
 
-      const res = await service.addProjectMember(projId, { userId: targetUserId, roleId });
-      expect(res.userId).toBe(targetUserId);
-      expect(memberRepo.save).toHaveBeenCalled();
-      expect(projectMemberRepo.save).toHaveBeenCalled();
+      await expect(
+        service.addProjectMember(projId, { userId: targetUserId, roleId }),
+      ).rejects.toThrow(BadRequestException);
+      expect(memberRepo.save).not.toHaveBeenCalled();
+      expect(projectMemberRepo.save).not.toHaveBeenCalled();
     });
 
     it('updateProjectMemberRole: chặn đổi sang role OWNER qua API này', async () => {
@@ -817,7 +849,11 @@ describe('ProjectsService - Unit Tests', () => {
         workspace_id: mockWorkspaceId,
         settings: {},
       });
-      memberRepo.findOne = vi.fn().mockResolvedValue({ user_id: mockUserId, workspace_id: mockWorkspaceId });
+      memberRepo.findOne = vi.fn().mockResolvedValue({
+        user_id: mockUserId,
+        workspace_id: mockWorkspaceId,
+        role: WorkspaceRole.ADMIN,
+      });
       projectRepo.save = vi.fn().mockImplementation(async (p) => p);
 
       const result = await service.updateSettings(mockUserId, 'proj-1', {
@@ -897,6 +933,12 @@ describe('ProjectsService - Unit Tests', () => {
       memberRepo.findOne = vi.fn().mockResolvedValue({
         workspace_id: mockWorkspaceId,
         user_id: mockUserId,
+        role: WorkspaceRole.MEMBER,
+      });
+      projectMemberRepo.findOne = vi.fn().mockResolvedValue({
+        project_id: 'proj-1',
+        user_id: mockUserId,
+        role: ProjectRole.MEMBER,
       });
 
       starredProjectRepo.findOne = vi.fn().mockResolvedValue(null);
@@ -926,8 +968,13 @@ describe('ProjectsService - Unit Tests', () => {
       );
     });
 
-    it('lấy danh sách dự án đã đánh dấu sao và lọc dự án đã xóa mềm hoặc ngoài workspace', async () => {
-      memberRepo.find = vi.fn().mockResolvedValue([{ workspace_id: mockWorkspaceId }]);
+    it('lấy danh sách dự án đã đánh dấu sao và lọc dự án đã xóa mềm hoặc ngoài workspace hoặc dự án kín chưa tham gia', async () => {
+      memberRepo.find = vi.fn().mockResolvedValue([
+        { workspace_id: mockWorkspaceId, role: WorkspaceRole.MEMBER },
+      ]);
+      projectMemberRepo.find = vi.fn().mockResolvedValue([
+        { project_id: 'proj-1', user_id: mockUserId },
+      ]);
       starredProjectRepo.find = vi.fn().mockResolvedValue([
         {
           id: 'star-1',

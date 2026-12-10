@@ -4,12 +4,14 @@ import {
   NotFoundException,
   BadRequestException,
   UnauthorizedException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import bcrypt from 'bcrypt';
 import { User } from '../auth/entities/user.entity.js';
 import { Session } from '../auth/entities/session.entity.js';
+import { ProjectAccessResolver } from '../rbac/project-access-resolver.service.js';
 import type { ICloudinaryService } from '../cloudinary/interfaces/cloudinary-service.interface.js';
 import { CLOUDINARY_SERVICE } from '../cloudinary/interfaces/cloudinary-service.interface.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
@@ -40,6 +42,9 @@ export class UsersService {
 
     @Inject(CLOUDINARY_SERVICE)
     private readonly cloudinaryService: ICloudinaryService,
+
+    @Optional()
+    private readonly projectAccessResolver?: ProjectAccessResolver,
   ) {}
 
   /**
@@ -158,30 +163,61 @@ export class UsersService {
   }
 
   /**
-   * 5. TÌM KIẾM NGƯỜI DÙNG BẰNG EMAIL HOẶC HỌ TÊN (REAL-TIME AUTOSUGGEST)
+   * 5. TÌM KIẾM NGƯỜI DÙNG BẰNG EMAIL HOẶC HỌ TÊN (CHỐNG WILDCARD ENUMERATION)
    */
   async searchUsers(
     query: string,
     currentUserId?: string,
     limit: number = 10,
+    workspaceId?: string,
   ): Promise<Array<{ id: string; email: string; fullName: string; avatarUrl: string | null }>> {
     const q = query?.trim();
-    if (!q || q.length < 1) {
+    // Chặn truy vấn quá ngắn hoặc chỉ gồm ký tự wildcard SQL (% / _ / \)
+    const meaningfulChars = q ? q.replace(/[%_\\\s]+/g, '') : '';
+    if (!q || meaningfulChars.length < 2) {
       return [];
+    }
+
+    const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 10);
+    const escaped = q.replace(/[%_\\]/g, '\\$&');
+    const likePattern = `%${escaped}%`;
+
+    let resolvedWorkspaceId: string | null = null;
+    if (workspaceId?.trim()) {
+      if (this.projectAccessResolver && currentUserId) {
+        const access = await this.projectAccessResolver.assertWorkspacePermission(
+          currentUserId,
+          workspaceId.trim(),
+          ['WORKSPACE_PROJECT_VIEW'],
+        );
+        resolvedWorkspaceId = access.workspaceId;
+      } else {
+        resolvedWorkspaceId = workspaceId.trim();
+      }
     }
 
     const qb = this.userRepository
       .createQueryBuilder('user')
-      .where('user.is_active = :isActive', { isActive: true })
-      .andWhere('(user.email ILIKE :q OR user.full_name ILIKE :q)', {
-        q: `%${q}%`,
-      });
+      .where('user.is_active = :isActive', { isActive: true });
+
+    if (resolvedWorkspaceId) {
+      qb.innerJoin(
+        'workspace_members',
+        'wm',
+        'wm.user_id = user.id AND wm.workspace_id = :workspaceId',
+        { workspaceId: resolvedWorkspaceId },
+      );
+    }
+
+    qb.andWhere('(user.email ILIKE :q OR user.full_name ILIKE :q)', {
+      q: likePattern,
+    });
 
     if (currentUserId) {
       qb.andWhere('user.id != :currentUserId', { currentUserId });
     }
 
-    const users = await qb.take(limit).getMany();
+    const users = await qb.take(safeLimit).getMany();
 
     return users.map((u) => ({
       id: u.id,

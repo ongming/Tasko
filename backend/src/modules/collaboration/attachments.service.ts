@@ -17,6 +17,7 @@ import { ProjectMember, ProjectRole } from '../projects/entities/project-member.
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
 import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { ProjectAccessResolver } from '../rbac/project-access-resolver.service.js';
 import {
   buildPaginationMeta,
   normalizePagination,
@@ -130,6 +131,8 @@ export class AttachmentsService {
     private readonly cloudinaryService: ICloudinaryService,
     @Optional()
     private readonly realtimeGateway?: RealtimeGateway,
+    @Optional()
+    private readonly projectAccessResolver?: ProjectAccessResolver,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -138,15 +141,14 @@ export class AttachmentsService {
 
   private async resolveProject(projectIdOrKey: string): Promise<Project> {
     let project: Project | null = null;
-    if (this.isUuid(projectIdOrKey)) {
+    if (this.projectAccessResolver) {
+      project = await this.projectAccessResolver.resolveProject(projectIdOrKey);
+    } else if (this.isUuid(projectIdOrKey)) {
       project = await this.projectRepository.findOne({ where: { id: projectIdOrKey } });
     } else {
       project = await this.projectRepository.findOne({
         where: { key: projectIdOrKey.toUpperCase() },
       });
-      if (!project) {
-        project = await this.projectRepository.findOne({ where: { id: projectIdOrKey } });
-      }
     }
 
     if (!project) {
@@ -200,6 +202,83 @@ export class AttachmentsService {
     };
   }
 
+  private hasDangerousExecutableSignature(buffer: Buffer): boolean {
+    if (buffer.length < 2) return false;
+    // Windows PE/MZ executable
+    if (buffer[0] === 0x4d && buffer[1] === 0x5a) return true;
+    // Linux ELF executable
+    if (
+      buffer.length >= 4 &&
+      buffer[0] === 0x7f &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0x4c &&
+      buffer[3] === 0x46
+    ) {
+      return true;
+    }
+    // Mach-O executables
+    if (
+      buffer.length >= 4 &&
+      ((buffer[0] === 0xcf && buffer[1] === 0xfa && buffer[2] === 0xed && buffer[3] === 0xfe) ||
+        (buffer[0] === 0xce && buffer[1] === 0xfa && buffer[2] === 0xed && buffer[3] === 0xfe))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private matchesExpectedMagicBytes(ext: string, buffer: Buffer): boolean {
+    switch (ext) {
+      case '.pdf':
+        return buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === '%PDF';
+      case '.png':
+        return (
+          buffer.length >= 8 &&
+          buffer[0] === 0x89 &&
+          buffer[1] === 0x50 &&
+          buffer[2] === 0x4e &&
+          buffer[3] === 0x47
+        );
+      case '.jpg':
+      case '.jpeg':
+        return (
+          buffer.length >= 3 &&
+          buffer[0] === 0xff &&
+          buffer[1] === 0xd8 &&
+          buffer[2] === 0xff
+        );
+      case '.gif':
+        return (
+          buffer.length >= 6 &&
+          (buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
+            buffer.subarray(0, 6).toString('ascii') === 'GIF89a')
+        );
+      case '.webp':
+        return (
+          buffer.length >= 12 &&
+          buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+        );
+      case '.zip':
+      case '.docx':
+      case '.xlsx':
+      case '.pptx':
+        return buffer.length >= 2 && buffer[0] === 0x50 && buffer[1] === 0x4b;
+      case '.doc':
+      case '.xls':
+      case '.ppt':
+        return (
+          buffer.length >= 4 &&
+          buffer[0] === 0xd0 &&
+          buffer[1] === 0xcf &&
+          buffer[2] === 0x11 &&
+          buffer[3] === 0xe0
+        );
+      default:
+        return true;
+    }
+  }
+
   private validateFile(file: Express.Multer.File | undefined): string {
     if (!file || !file.buffer) {
       throw new BadRequestException('Vui lòng chọn tệp đính kèm để tải lên.');
@@ -221,6 +300,30 @@ export class AttachmentsService {
     if (!ext || BLOCKED_ATTACHMENT_EXTENSIONS.has(ext) || !ALLOWED_ATTACHMENT_EXTENSIONS.has(ext)) {
       throw new BadRequestException(
         'Định dạng tệp không được hỗ trợ hoặc không an toàn. Chỉ chấp nhận ảnh (JPG, PNG, WEBP, GIF), tài liệu (PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, MD, CSV) và nén ZIP.',
+      );
+    }
+
+    const mime = (file.mimetype || '').toLowerCase();
+    const blockedMimes = new Set([
+      'application/x-msdownload',
+      'application/x-dosexec',
+      'application/x-executable',
+      'application/x-sh',
+      'application/javascript',
+      'text/javascript',
+      'text/html',
+      'image/svg+xml',
+    ]);
+    if (blockedMimes.has(mime)) {
+      throw new BadRequestException('Loại nội dung tệp (MIME) không được phép tải lên!');
+    }
+
+    if (
+      this.hasDangerousExecutableSignature(file.buffer) ||
+      !this.matchesExpectedMagicBytes(ext, file.buffer)
+    ) {
+      throw new BadRequestException(
+        'Nội dung tệp không khớp với phần mở rộng hoặc chứa định dạng không an toàn!',
       );
     }
 

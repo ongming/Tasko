@@ -49,6 +49,7 @@ export class ProjectsController {
    * POST /api/v1/projects - Khởi tạo dự án mới trong Workspace
    */
   @Post()
+  @RequirePermission('WORKSPACE_PROJECT_CREATE')
   @HttpCode(HttpStatus.CREATED)
   async create(
     @CurrentUser('id') userId: string,
@@ -58,10 +59,9 @@ export class ProjectsController {
   }
 
   /**
-   * GET /api/v1/projects?workspaceId=... - Lấy danh sách dự án
+   * GET /api/v1/projects?workspaceId=... - Lấy danh sách dự án (lọc theo quyền Private từng dự án)
    */
   @Get()
-  @RequirePermission('WORKSPACE_PROJECT_VIEW')
   async findAll(
     @CurrentUser('id') userId: string,
     @Query('workspaceId') workspaceId?: string,
@@ -78,40 +78,40 @@ export class ProjectsController {
   }
 
   /**
-   * GET /api/v1/projects/:id - Lấy chi tiết dự án theo ID hoặc Key
+   * GET /api/v1/projects/:projectId - Lấy chi tiết dự án theo ID hoặc Key
    */
-  @Get(':id')
+  @Get(':projectId')
   @RequirePermission('PROJECT_VIEW_ONLY')
   async findOne(
     @CurrentUser('id') userId: string,
-    @Param('id') id: string,
+    @Param('projectId') projectId: string,
   ) {
-    return this.projectsService.findById(userId, id);
+    return this.projectsService.findById(userId, projectId);
   }
 
   /**
-   * POST /api/v1/projects/:id/star - Bật/tắt đánh dấu sao dự án cho người dùng hiện tại
+   * POST /api/v1/projects/:projectId/star - Bật/tắt đánh dấu sao dự án cho người dùng hiện tại
    */
-  @Post(':id/star')
+  @Post(':projectId/star')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('PROJECT_VIEW_ONLY')
   async toggleStarProject(
     @CurrentUser('id') userId: string,
-    @Param('id') id: string,
+    @Param('projectId') projectId: string,
   ) {
-    return this.projectsService.toggleStarProject(userId, id);
+    return this.projectsService.toggleStarProject(userId, projectId);
   }
 
   /**
-   * GET /api/v1/projects/:id/statuses - Lấy danh sách cột Status của dự án (theo ID hoặc Key)
+   * GET /api/v1/projects/:projectId/statuses - Lấy danh sách cột Status của dự án (theo ID hoặc Key)
    */
-  @Get(':id/statuses')
+  @Get(':projectId/statuses')
   @RequirePermission('PROJECT_VIEW_ONLY')
   async getStatuses(
     @CurrentUser('id') userId: string,
-    @Param('id') id: string,
+    @Param('projectId') projectId: string,
   ) {
-    return this.projectsService.findStatusesByProject(userId, id);
+    return this.projectsService.findStatusesByProject(userId, projectId);
   }
 
   /**
@@ -156,15 +156,15 @@ export class ProjectsController {
   }
 
   /**
-   * GET /api/v1/projects/:id/work-types - Lấy danh sách WorkType của dự án (theo ID hoặc Key)
+   * GET /api/v1/projects/:projectId/work-types - Lấy danh sách WorkType của dự án (theo ID hoặc Key)
    */
-  @Get(':id/work-types')
+  @Get(':projectId/work-types')
   @RequirePermission('PROJECT_VIEW_ONLY')
   async getWorkTypes(
     @CurrentUser('id') userId: string,
-    @Param('id') id: string,
+    @Param('projectId') projectId: string,
   ) {
-    return this.projectsService.findWorkTypesByProject(userId, id);
+    return this.projectsService.findWorkTypesByProject(userId, projectId);
   }
 
   /**
@@ -424,29 +424,29 @@ export class ProjectsController {
   }
 
   /**
-   * PATCH /api/v1/projects/:id/settings - Cập nhật cấu hình chung, views và chuyển đổi methodology
+   * PATCH /api/v1/projects/:projectId/settings - Cập nhật cấu hình chung, views và chuyển đổi methodology
    */
-  @Patch(':id/settings')
+  @Patch(':projectId/settings')
   @RequirePermission('PROJECT_CONFIGURE')
   async updateSettings(
     @CurrentUser('id') userId: string,
-    @Param('id') id: string,
+    @Param('projectId') projectId: string,
     @Body() dto: UpdateProjectSettingsDto,
   ) {
-    return this.projectsService.updateSettings(userId, id, dto);
+    return this.projectsService.updateSettings(userId, projectId, dto);
   }
 
   /**
-   * DELETE /api/v1/projects/:id - Xóa mềm một dự án (theo ID hoặc Key)
+   * DELETE /api/v1/projects/:projectId - Xóa mềm một dự án (theo ID hoặc Key)
    */
-  @Delete(':id')
+  @Delete(':projectId')
   @RequirePermission('PROJECT_MANAGE')
   @HttpCode(HttpStatus.OK)
   async delete(
     @CurrentUser('id') userId: string,
-    @Param('id') id: string,
+    @Param('projectId') projectId: string,
   ) {
-    await this.projectsService.delete(userId, id);
+    await this.projectsService.delete(userId, projectId);
     return { success: true, message: 'Đã xóa dự án thành công!' };
   }
 }

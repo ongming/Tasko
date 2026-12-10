@@ -62,10 +62,24 @@ export interface WorkspaceResponse {
   slug: string;
   description: string | null;
   role: WorkspaceRole;
+  permissions?: string[];
   ownerId: string;
   memberCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export function canCreateWorkspaceProject(
+  workspace?: { role?: WorkspaceRole; permissions?: string[] } | null,
+): boolean {
+  if (!workspace) return false;
+  if (Array.isArray(workspace.permissions)) {
+    return (
+      workspace.permissions.includes('WORKSPACE_PROJECT_CREATE') ||
+      workspace.permissions.includes('WORKSPACE_ADMIN')
+    );
+  }
+  return workspace.role === 'OWNER' || workspace.role === 'ADMIN';
 }
 
 export interface WorkspaceSearchProjectItem {

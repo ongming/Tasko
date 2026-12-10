@@ -24,6 +24,7 @@ import type {
 } from '@/types/createProject'
 import type { ProjectTemplate } from '@/types/projectTemplate'
 import type { WorkspaceMemberItem, Role } from '@/types/member'
+import { canCreateWorkspaceProject } from '@/types/workspace'
 
 /**
  * Custom Hook quản lý toàn bộ nghiệp vụ, trạng thái và tác vụ mạng cho trang Tạo dự án
@@ -38,23 +39,39 @@ export function useCreateProject() {
   // Lấy workspaceId từ URL query param (?workspaceId=...) hoặc tải danh sách workspace của user
   const [workspaceId, setWorkspaceId] = useState<string>(searchParams.get('workspaceId') || '')
   const [activeSlug, setActiveSlug] = useState<string>(workspaceSlug || '')
+  const [canCreateProject, setCanCreateProject] = useState<boolean>(true)
+  const [isCheckingPermission, setIsCheckingPermission] = useState<boolean>(true)
 
   useEffect(() => {
-    if (!workspaceId || !activeSlug) {
-      workspaceService
-        .getMyWorkspaces()
-        .then((workspaces) => {
-          if (workspaces && workspaces.length > 0) {
-            const matched = workspaceSlug ? workspaces.find((w) => w.slug === workspaceSlug) : workspaces[0]
-            if (matched) {
-              setWorkspaceId(matched.id)
-              setActiveSlug(matched.slug)
-            }
+    let cancelled = false
+    setIsCheckingPermission(true)
+    workspaceService
+      .getMyWorkspaces()
+      .then((workspaces) => {
+        if (cancelled) return
+        if (workspaces && workspaces.length > 0) {
+          const matched =
+            (workspaceId ? workspaces.find((w) => w.id === workspaceId) : undefined) ||
+            (workspaceSlug ? workspaces.find((w) => w.slug === workspaceSlug) : undefined) ||
+            workspaces[0]
+          if (matched) {
+            setWorkspaceId(matched.id)
+            setActiveSlug(matched.slug)
+            setCanCreateProject(canCreateWorkspaceProject(matched))
           }
-        })
-        .catch(() => {})
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setIsCheckingPermission(false)
+        }
+      })
+
+    return () => {
+      cancelled = true
     }
-  }, [workspaceId, activeSlug, workspaceSlug])
+  }, [workspaceId, workspaceSlug])
 
   // 1. Quản lý phân bước (Step Management)
   const [step, setStep] = useState<CreateProjectStep>(1)
@@ -129,7 +146,7 @@ export function useCreateProject() {
 
   useEffect(() => {
     const q = memberSearchQuery.trim()
-    if (!q) {
+    if (q.length < 2) {
       setSearchedUsers([])
       setIsSearchingMembers(false)
       return
@@ -139,9 +156,16 @@ export function useCreateProject() {
     const timer = setTimeout(async () => {
       try {
         setIsSearchingMembers(true)
-        const users = (await userService.searchUsers?.(q).catch(() => [])) || []
+        const users =
+          (await userService.searchUsers?.(q, workspaceId || undefined).catch(() => [])) || []
+        const workspaceUserIds = new Set(workspaceMembers.map((wm) => wm.userId))
+        const filteredUsers = Array.isArray(users)
+          ? workspaceUserIds.size > 0
+            ? users.filter((u) => workspaceUserIds.has(u.id))
+            : users
+          : []
         if (!cancelled) {
-          setSearchedUsers(Array.isArray(users) ? users : [])
+          setSearchedUsers(filteredUsers)
         }
       } finally {
         if (!cancelled) setIsSearchingMembers(false)
@@ -152,7 +176,7 @@ export function useCreateProject() {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [memberSearchQuery])
+  }, [memberSearchQuery, workspaceId, workspaceMembers])
 
   const assignableRoles = useMemo(
     () => projectRoles.filter((r) => r.name !== 'OWNER'),
@@ -671,6 +695,8 @@ export function useCreateProject() {
       memberSearchQuery,
       searchedUsers,
       isSearchingMembers,
+      canCreateProject,
+      isCheckingPermission,
     },
     actions: {
       setStep,

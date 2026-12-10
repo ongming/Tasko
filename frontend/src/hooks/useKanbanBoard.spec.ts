@@ -108,13 +108,10 @@ describe('useKanbanBoard - Custom Hook Tests', () => {
     })
   })
 
-  it('sets warningMessage without rollback when moveProjectTask returns workflowWarning', async () => {
-    vi.mocked(taskService.moveProjectTask).mockResolvedValue({
-      id: 't1',
-      statusId: 'st-done',
-      position: 1000,
-      workflowWarning: "Cảnh báo: Đã chuyển ngược từ 'Hoàn Thành' về 'Cần Làm' (ngoài luồng quy trình).",
-    } as any)
+  it('rolls back and sets errorMessage when moveProjectTask fails with strict workflow 400 error', async () => {
+    vi.mocked(taskService.moveProjectTask).mockRejectedValue(
+      new Error("Không thể chuyển trạng thái từ 'Hoàn Thành' sang 'Cần Làm' theo quy trình của dự án"),
+    )
 
     const { result } = renderHook(() => useKanbanBoard('KAN'))
 
@@ -135,7 +132,10 @@ describe('useKanbanBoard - Custom Hook Tests', () => {
       } as any)
     })
 
-    expect(result.current.warningMessage).toContain('Cảnh báo')
-    expect(result.current.displayedColumns[1].tasks).toHaveLength(1)
+    await waitFor(() => {
+      expect(result.current.errorMessage).toContain('Không thể chuyển trạng thái')
+    })
+    expect(result.current.displayedColumns[0].tasks).toHaveLength(1)
+    expect(result.current.displayedColumns[1].tasks).toHaveLength(0)
   })
 })

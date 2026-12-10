@@ -11,6 +11,7 @@ import {
   NoWorkspaceEmptyState,
 } from '../../components/overview'
 import CreateWorkspaceModal from '@/components/workspace/CreateWorkspaceModal'
+import { canCreateWorkspaceProject } from '@/types/workspace'
 
 export function OverviewPage() {
   const {
@@ -46,6 +47,7 @@ export function OverviewPage() {
   const slug = currentWorkspace?.slug || 'workspace'
   const projectsRoute = `/${slug}/projects`
   const createProjectRoute = `/${slug}/projects/new`
+  const canCreateProject = canCreateWorkspaceProject(currentWorkspace)
   const membersRoute = `/${slug}/members`
   const firstBoardRoute = projects[0]?.boardRoute || projectsRoute
 
@@ -81,6 +83,7 @@ export function OverviewPage() {
               <ActiveProjectsGrid
                 projects={projects}
                 createProjectRoute={createProjectRoute}
+                canCreateProject={canCreateProject}
               />
             </section>
 

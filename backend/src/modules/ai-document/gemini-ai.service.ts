@@ -327,7 +327,7 @@ export class GeminiAiService implements IAiService {
     }
 
     const model =
-      this.configService.get<string>('GEMINI_MODEL')?.trim() || 'gemini-3.8-flash';
+      this.configService.get<string>('GEMINI_MODEL')?.trim() || 'gemini-2.5-flash';
 
     return { ai: new GoogleGenAI({ apiKey }), model };
   }

@@ -27,7 +27,13 @@ vi.mock('@/services/projectService', () => ({
 vi.mock('@/services/workspaceService', () => ({
   workspaceService: {
     getMyWorkspaces: vi.fn().mockResolvedValue([
-      { id: 'ws-mock-id', name: 'Mock Workspace', slug: 'mock-ws' },
+      {
+        id: 'ws-mock-id',
+        name: 'Mock Workspace',
+        slug: 'mock-ws',
+        role: 'OWNER',
+        permissions: ['WORKSPACE_ADMIN', 'WORKSPACE_PROJECT_CREATE', 'WORKSPACE_PROJECT_VIEW'],
+      },
     ]),
     getMembers: vi.fn().mockResolvedValue([
       {

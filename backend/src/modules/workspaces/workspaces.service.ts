@@ -13,7 +13,15 @@ import { WorkspaceMember } from './entities/workspace-member.entity.js';
 import { User } from '../auth/entities/user.entity.js';
 import { Role, RoleScope } from '../rbac/entities/role.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
+import { ProjectMember } from '../projects/entities/project-member.entity.js';
+import { StarredProject } from '../projects/entities/starred-project.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
+import {
+  ALL_PROJECT_PERMISSIONS,
+  ALL_WORKSPACE_PERMISSIONS,
+  ProjectAccessResolver,
+} from '../rbac/project-access-resolver.service.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { CreateWorkspaceDto } from './dto/create-workspace.dto.js';
 import { UpdateWorkspaceDto } from './dto/update-workspace.dto.js';
 import { WorkspaceRole } from './enums/workspace-role.enum.js';
@@ -41,7 +49,35 @@ export class WorkspacesService {
     @Optional()
     @InjectRepository(Task)
     private readonly taskRepo?: Repository<Task>,
+    @Optional()
+    private readonly projectAccessResolver?: ProjectAccessResolver,
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
+
+  private resolveMemberPermissions(member: WorkspaceMember): string[] {
+    if (this.projectAccessResolver) {
+      return this.projectAccessResolver.getWorkspaceEffectivePermissions(member);
+    }
+
+    const perms = new Set(
+      member.roleEntity?.rolePermissions
+        ?.map((rp) => rp.permission?.code)
+        .filter((code): code is string => Boolean(code)) ?? [],
+    );
+
+    const isAdmin =
+      member.role === WorkspaceRole.OWNER ||
+      perms.has('WORKSPACE_ADMIN') ||
+      (!member.roleEntity && member.role === WorkspaceRole.ADMIN);
+
+    if (isAdmin) {
+      for (const code of ALL_WORKSPACE_PERMISSIONS) perms.add(code);
+      for (const code of ALL_PROJECT_PERMISSIONS) perms.add(code);
+    }
+
+    return Array.from(perms);
+  }
 
   /**
    * Tạo Workspace mới trong Transaction nguyên tử
@@ -95,6 +131,7 @@ export class WorkspacesService {
         slug: savedWorkspace.slug,
         description: savedWorkspace.description,
         role: WorkspaceRole.OWNER,
+        permissions: [...ALL_WORKSPACE_PERMISSIONS, ...ALL_PROJECT_PERMISSIONS],
         ownerId: savedWorkspace.owner_id,
         memberCount: 1,
         createdAt: savedWorkspace.created_at,
@@ -114,7 +151,14 @@ export class WorkspacesService {
   async findAllByUser(userId: string): Promise<WorkspaceResponseDto[]> {
     const memberships = await this.memberRepo.find({
       where: { user_id: userId },
-      relations: { workspace: true },
+      relations: {
+        workspace: true,
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
       order: { joined_at: 'DESC' },
     });
 
@@ -139,6 +183,7 @@ export class WorkspacesService {
       slug: m.workspace.slug,
       description: m.workspace.description,
       role: m.role,
+      permissions: this.resolveMemberPermissions(m),
       ownerId: m.workspace.owner_id,
       memberCount: countMap.get(m.workspace.id) ?? 1,
       createdAt: m.workspace.created_at,
@@ -147,7 +192,7 @@ export class WorkspacesService {
   }
 
   /**
-   * Tìm kiếm toàn cục trên TẤT CẢ Workspace mà user đang là thành viên
+   * Tìm kiếm toàn cục trên TẤT CẢ Workspace mà user đang là thành viên (tôn trọng Project Private)
    */
   async searchAllForUser(userId: string, query: string) {
     const q = (query || '').trim();
@@ -157,35 +202,90 @@ export class WorkspacesService {
 
     const memberships = await this.memberRepo.find({
       where: { user_id: userId },
-      select: { workspace_id: true },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
     });
     const wsIds = memberships.map((m) => m.workspace_id);
     if (wsIds.length === 0) {
       return { projects: [], tasks: [], members: [] };
     }
 
+    const fullAccessWsIds: string[] = [];
+    let memberProjectIds: string[] = [];
+
+    if (this.projectAccessResolver) {
+      const scope = await this.projectAccessResolver.getAccessibleProjectScope(userId, wsIds);
+      fullAccessWsIds.push(...Array.from(scope.fullAccessWorkspaceIds));
+      memberProjectIds = Array.from(scope.memberProjectIds);
+    } else {
+      for (const m of memberships) {
+        const perms = this.resolveMemberPermissions(m);
+        if (
+          m.role === WorkspaceRole.OWNER ||
+          m.role === WorkspaceRole.ADMIN ||
+          perms.includes('WORKSPACE_ADMIN') ||
+          !m.role
+        ) {
+          fullAccessWsIds.push(m.workspace_id);
+        }
+      }
+    }
+
+    const canQueryProjects = fullAccessWsIds.length > 0 || memberProjectIds.length > 0;
     const escaped = q.replace(/[%_\\]/g, '\\$&');
     const likePattern = `%${escaped}%`;
 
+    const buildProjectVisibilityPredicate = (projectAlias: string) => {
+      if (fullAccessWsIds.length > 0 && memberProjectIds.length > 0) {
+        return {
+          clause: `(${projectAlias}.workspace_id IN (:...fullAccessWsIds) OR ${projectAlias}.id IN (:...memberProjectIds))`,
+          params: { fullAccessWsIds, memberProjectIds },
+        };
+      }
+      if (fullAccessWsIds.length > 0) {
+        return {
+          clause: `${projectAlias}.workspace_id IN (:...fullAccessWsIds)`,
+          params: { fullAccessWsIds },
+        };
+      }
+      return {
+        clause: `${projectAlias}.id IN (:...memberProjectIds)`,
+        params: { memberProjectIds },
+      };
+    };
+
+    const projectFilter = canQueryProjects ? buildProjectVisibilityPredicate('project') : null;
+
     const [projects, tasks, members] = await Promise.all([
-      this.projectRepo && typeof this.projectRepo.createQueryBuilder === 'function'
+      canQueryProjects &&
+      projectFilter &&
+      this.projectRepo &&
+      typeof this.projectRepo.createQueryBuilder === 'function'
         ? this.projectRepo
             .createQueryBuilder('project')
             .leftJoinAndSelect('project.workspace', 'workspace')
-            .where('project.workspace_id IN (:...wsIds)', { wsIds })
+            .where(projectFilter.clause, projectFilter.params)
             .andWhere('(project.name ILIKE :q OR project.key ILIKE :q)', { q: likePattern })
             .orderBy('project.updated_at', 'DESC')
             .take(5)
             .getMany()
         : Promise.resolve([]),
-      this.taskRepo && typeof this.taskRepo.createQueryBuilder === 'function'
+      canQueryProjects &&
+      projectFilter &&
+      this.taskRepo &&
+      typeof this.taskRepo.createQueryBuilder === 'function'
         ? this.taskRepo
             .createQueryBuilder('task')
             .innerJoinAndSelect('task.project', 'project')
             .leftJoinAndSelect('project.workspace', 'workspace')
             .leftJoinAndSelect('task.status', 'status')
             .leftJoinAndSelect('task.type', 'type')
-            .where('project.workspace_id IN (:...wsIds)', { wsIds })
+            .where(projectFilter.clause, projectFilter.params)
             .andWhere('(task.title ILIKE :q OR task.task_key ILIKE :q)', { q: likePattern })
             .orderBy('task.updated_at', 'DESC')
             .take(6)
@@ -259,6 +359,13 @@ export class WorkspacesService {
 
     const membership = await this.memberRepo.findOne({
       where: { workspace_id: workspace.id, user_id: userId },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
     });
     if (!membership) {
       throw new ForbiddenException('Bạn không có quyền tìm kiếm trong không gian làm việc này');
@@ -269,30 +376,64 @@ export class WorkspacesService {
       return { projects: [], tasks: [], members: [] };
     }
 
+    let isFullAccess = false;
+    let memberProjectIds: string[] = [];
+    if (this.projectAccessResolver) {
+      const scope = await this.projectAccessResolver.getAccessibleProjectScope(userId, [
+        workspace.id,
+      ]);
+      isFullAccess = scope.fullAccessWorkspaceIds.has(workspace.id);
+      memberProjectIds = Array.from(scope.memberProjectIds);
+    } else {
+      const perms = this.resolveMemberPermissions(membership);
+      isFullAccess =
+        membership.role === WorkspaceRole.OWNER ||
+        membership.role === WorkspaceRole.ADMIN ||
+        perms.includes('WORKSPACE_ADMIN') ||
+        !membership.role;
+    }
+
+    const canQueryProjects = isFullAccess || memberProjectIds.length > 0;
     const escaped = q.replace(/[%_\\]/g, '\\$&');
     const likePattern = `%${escaped}%`;
 
     const [projects, tasks, members] = await Promise.all([
-      this.projectRepo && typeof this.projectRepo.createQueryBuilder === 'function'
-        ? this.projectRepo
-            .createQueryBuilder('project')
-            .where('project.workspace_id = :wsId', { wsId: workspace.id })
-            .andWhere('(project.name ILIKE :q OR project.key ILIKE :q)', { q: likePattern })
-            .orderBy('project.updated_at', 'DESC')
-            .take(5)
-            .getMany()
+      canQueryProjects &&
+      this.projectRepo &&
+      typeof this.projectRepo.createQueryBuilder === 'function'
+        ? (() => {
+            const qb = this.projectRepo
+              .createQueryBuilder('project')
+              .where('project.workspace_id = :wsId', { wsId: workspace.id });
+            if (!isFullAccess) {
+              qb.andWhere('project.id IN (:...memberProjectIds)', { memberProjectIds });
+            }
+            return qb
+              .andWhere('(project.name ILIKE :q OR project.key ILIKE :q)', { q: likePattern })
+              .orderBy('project.updated_at', 'DESC')
+              .take(5)
+              .getMany();
+          })()
         : Promise.resolve([]),
-      this.taskRepo && typeof this.taskRepo.createQueryBuilder === 'function'
-        ? this.taskRepo
-            .createQueryBuilder('task')
-            .innerJoinAndSelect('task.project', 'project')
-            .leftJoinAndSelect('task.status', 'status')
-            .leftJoinAndSelect('task.type', 'type')
-            .where('project.workspace_id = :wsId', { wsId: workspace.id })
-            .andWhere('(task.title ILIKE :q OR task.task_key ILIKE :q)', { q: likePattern })
-            .orderBy('task.updated_at', 'DESC')
-            .take(5)
-            .getMany()
+      canQueryProjects &&
+      this.taskRepo &&
+      typeof this.taskRepo.createQueryBuilder === 'function'
+        ? (() => {
+            const qb = this.taskRepo
+              .createQueryBuilder('task')
+              .innerJoinAndSelect('task.project', 'project')
+              .leftJoinAndSelect('task.status', 'status')
+              .leftJoinAndSelect('task.type', 'type')
+              .where('project.workspace_id = :wsId', { wsId: workspace.id });
+            if (!isFullAccess) {
+              qb.andWhere('project.id IN (:...memberProjectIds)', { memberProjectIds });
+            }
+            return qb
+              .andWhere('(task.title ILIKE :q OR task.task_key ILIKE :q)', { q: likePattern })
+              .orderBy('task.updated_at', 'DESC')
+              .take(5)
+              .getMany();
+          })()
         : Promise.resolve([]),
       typeof this.memberRepo.createQueryBuilder === 'function'
         ? this.memberRepo
@@ -349,6 +490,13 @@ export class WorkspacesService {
 
     const membership = await this.memberRepo.findOne({
       where: { workspace_id: workspace.id, user_id: userId },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
     });
 
     if (!membership) {
@@ -365,6 +513,7 @@ export class WorkspacesService {
       slug: workspace.slug,
       description: workspace.description,
       role: membership.role,
+      permissions: this.resolveMemberPermissions(membership),
       ownerId: workspace.owner_id,
       memberCount,
       createdAt: workspace.created_at,
@@ -385,7 +534,13 @@ export class WorkspacesService {
 
     const membership = await this.memberRepo.findOne({
       where: { workspace_id: wsId, user_id: userId },
-      relations: { roleEntity: true },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
     });
     if (!membership) {
       throw new ForbiddenException('Bạn không có quyền truy cập không gian làm việc này!');
@@ -417,6 +572,7 @@ export class WorkspacesService {
       slug: saved.slug,
       description: saved.description,
       role: membership.role,
+      permissions: this.resolveMemberPermissions(membership),
       ownerId: saved.owner_id,
       memberCount,
       createdAt: saved.created_at,
@@ -503,19 +659,28 @@ export class WorkspacesService {
   }
 
   /**
-   * Đổi vai trò của thành viên trong Workspace
+   * Đổi vai trò của thành viên trong Workspace (bảo vệ tuyệt đối Chủ sở hữu Workspace)
    */
   async updateMemberRole(
     wsId: string,
     targetUserId: string,
     dto: UpdateWorkspaceMemberRoleDto,
   ) {
-    const member = await this.memberRepo.findOne({
-      where: { workspace_id: wsId, user_id: targetUserId },
-      relations: { roleEntity: true },
-    });
+    const [workspace, member] = await Promise.all([
+      this.workspaceRepo.findOne({ where: { id: wsId } }),
+      this.memberRepo.findOne({
+        where: { workspace_id: wsId, user_id: targetUserId },
+        relations: { roleEntity: true },
+      }),
+    ]);
     if (!member) {
       throw new NotFoundException('Thành viên không tồn tại trong không gian làm việc!');
+    }
+
+    if ((workspace && workspace.owner_id === targetUserId) || member.role === WorkspaceRole.OWNER) {
+      throw new ForbiddenException(
+        'Không thể thay đổi vai trò của Chủ sở hữu không gian làm việc!',
+      );
     }
 
     const newRole = await this.roleRepo.findOne({
@@ -527,8 +692,7 @@ export class WorkspacesService {
 
     const isCurrentAdmin =
       member.roleEntity?.name === 'ADMIN' ||
-      member.role === WorkspaceRole.ADMIN ||
-      member.role === WorkspaceRole.OWNER;
+      member.role === WorkspaceRole.ADMIN;
 
     if (isCurrentAdmin && newRole.name !== 'ADMIN') {
       const allMembers = await this.memberRepo.find({
@@ -563,21 +727,29 @@ export class WorkspacesService {
   }
 
   /**
-   * Xóa thành viên khỏi Workspace
+   * Xóa thành viên khỏi Workspace (bảo vệ OWNER, cascade xóa project_members & starred_projects, evict socket)
    */
   async removeMember(wsId: string, targetUserId: string) {
-    const member = await this.memberRepo.findOne({
-      where: { workspace_id: wsId, user_id: targetUserId },
-      relations: { roleEntity: true },
-    });
+    const [workspace, member] = await Promise.all([
+      this.workspaceRepo.findOne({ where: { id: wsId } }),
+      this.memberRepo.findOne({
+        where: { workspace_id: wsId, user_id: targetUserId },
+        relations: { roleEntity: true },
+      }),
+    ]);
     if (!member) {
       throw new NotFoundException('Thành viên không tồn tại trong không gian làm việc!');
     }
 
+    if ((workspace && workspace.owner_id === targetUserId) || member.role === WorkspaceRole.OWNER) {
+      throw new ForbiddenException(
+        'Không thể xóa Chủ sở hữu khỏi không gian làm việc!',
+      );
+    }
+
     const isCurrentAdmin =
       member.roleEntity?.name === 'ADMIN' ||
-      member.role === WorkspaceRole.ADMIN ||
-      member.role === WorkspaceRole.OWNER;
+      member.role === WorkspaceRole.ADMIN;
 
     if (isCurrentAdmin) {
       const allMembers = await this.memberRepo.find({
@@ -598,7 +770,40 @@ export class WorkspacesService {
       }
     }
 
-    await this.memberRepo.remove(member);
+    let affectedProjectIds: string[] = [];
+
+    if (typeof this.dataSource?.transaction === 'function') {
+      await this.dataSource.transaction(async (manager) => {
+        const wsProjects = await manager.find(Project, {
+          where: { workspace_id: wsId },
+          select: { id: true },
+          withDeleted: true,
+        });
+        affectedProjectIds = (wsProjects || []).map((p) => p.id);
+
+        if (affectedProjectIds.length > 0) {
+          await manager.delete(ProjectMember, {
+            user_id: targetUserId,
+            project_id: In(affectedProjectIds),
+          });
+          await manager.delete(StarredProject, {
+            userId: targetUserId,
+            projectId: In(affectedProjectIds),
+          });
+        }
+
+        await manager.delete(WorkspaceMember, { id: member.id });
+      });
+    } else {
+      await this.memberRepo.remove(member);
+    }
+
+    if (affectedProjectIds.length > 0) {
+      await this.realtimeGateway
+        ?.evictUserFromProjects(targetUserId, affectedProjectIds)
+        .catch(() => undefined);
+    }
+
     return { success: true, message: 'Đã xóa thành viên khỏi không gian làm việc thành công!' };
   }
 

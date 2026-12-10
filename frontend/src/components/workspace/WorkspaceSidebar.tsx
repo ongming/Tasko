@@ -20,7 +20,7 @@ import {
   AlertTriangle,
   Loader2,
 } from 'lucide-react'
-import type { Project } from '@/types/workspace'
+import { canCreateWorkspaceProject, type Project, type WorkspaceRole } from '@/types/workspace'
 import { workspaceService } from '@/services/workspaceService'
 import { projectService } from '@/services/projectService'
 import { useAuthStore } from '@/stores/authStore'
@@ -39,6 +39,8 @@ export interface WorkspaceItem {
   id: string
   name: string
   slug: string
+  role: WorkspaceRole
+  permissions?: string[]
   subtitle: string
   initial: string
   color: string
@@ -182,7 +184,9 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
           id: ws.id,
           name: ws.name,
           slug: ws.slug,
-          subtitle: ws.role === 'OWNER' ? 'Chủ sở hữu' : 'Thành viên',
+          role: ws.role,
+          permissions: ws.permissions,
+          subtitle: ws.role === 'OWNER' ? 'Chủ sở hữu' : ws.role === 'ADMIN' ? 'Quản trị viên' : 'Thành viên',
           initial: ws.name.slice(0, 2).toUpperCase(),
           color: 'bg-indigo-600',
           projects: [],
@@ -303,6 +307,7 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
 
   const currentWorkspace = workspaces.find((w) => w.id === selectedWorkspaceId) || workspaces[0] || null
   const activeSlug = currentWorkspace?.slug || workspaceSlug || 'workspace'
+  const canCreateProject = canCreateWorkspaceProject(currentWorkspace)
 
   // Mở popup Đã đánh dấu sao và tính toạ độ neo bên phải nút
   const toggleStarredPopup = () => {
@@ -568,17 +573,20 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Dự án của tôi
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigate(`/${activeSlug}/projects/new`)
-                  setIsMobileOpen?.(false)
-                }}
-                className="text-slate-400 hover:text-indigo-600 transition-colors p-0.5 rounded cursor-pointer"
-                title="Tạo dự án mới"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
+              {canCreateProject && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate(`/${activeSlug}/projects/new`)
+                    setIsMobileOpen?.(false)
+                  }}
+                  className="text-slate-400 hover:text-indigo-600 transition-colors p-0.5 rounded cursor-pointer"
+                  title="Tạo dự án mới"
+                  aria-label="Tạo dự án mới"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             {/* BỘ CHỌN WORKSPACE */}
@@ -773,17 +781,19 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
               </div>
             )}
 
-            <button 
-              type="button"
-              onClick={() => {
-                navigate(`/${activeSlug}/projects/new`)
-                setIsMobileOpen?.(false)
-              }}
-              className="mt-0.5 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50/60 transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Tạo dự án mới</span>
-            </button>
+            {canCreateProject && (
+              <button 
+                type="button"
+                onClick={() => {
+                  navigate(`/${activeSlug}/projects/new`)
+                  setIsMobileOpen?.(false)
+                }}
+                className="mt-0.5 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50/60 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tạo dự án mới</span>
+              </button>
+            )}
           </div>
         </div>
 

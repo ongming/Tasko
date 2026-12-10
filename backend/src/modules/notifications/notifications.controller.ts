@@ -8,6 +8,7 @@ import {
   UseGuards,
   ParseUUIDPipe,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { NotificationsService } from './notifications.service.js';
 import { GetNotificationsQueryDto } from './dto/get-notifications-query.dto.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
@@ -40,6 +41,7 @@ export class NotificationsController {
   }
 
   @Post('check-due-soon')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   triggerDueSoonCheck(
     @CurrentUser('id') userId: string,
     @Query('force') force?: string,

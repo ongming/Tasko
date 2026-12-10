@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { UsersService } from './users.service.js';
@@ -96,13 +97,15 @@ export class UsersController {
 
   /**
    * 5. TÌM KIẾM NGƯỜI DÙNG BẰNG EMAIL HOẶC HỌ TÊN (AUTOSUGGEST)
-   * GET /api/v1/users/search?q=...
+   * GET /api/v1/users/search?q=...&workspaceId=...
    */
   @Get('search')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   async searchUsers(
     @CurrentUser('id') currentUserId: string,
     @Query('q') query: string,
+    @Query('workspaceId') workspaceId?: string,
   ) {
-    return this.usersService.searchUsers(query, currentUserId);
+    return this.usersService.searchUsers(query, currentUserId, 10, workspaceId);
   }
 }

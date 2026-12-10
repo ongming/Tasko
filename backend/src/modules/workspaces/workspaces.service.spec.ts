@@ -448,6 +448,26 @@ describe('WorkspacesService - Unit Tests', () => {
       );
     });
 
+    it('updateMemberRole & removeMember: bảo vệ tuyệt đối Chủ sở hữu (OWNER) kể cả khi có nhiều ADMIN', async () => {
+      vi.mocked(workspaceRepo.findOne!).mockResolvedValue({
+        id: wsId,
+        owner_id: userId,
+      } as Workspace);
+      vi.mocked(memberRepo.findOne!).mockResolvedValue({
+        id: 'm-owner',
+        workspace_id: wsId,
+        user_id: userId,
+        roleEntity: { name: 'ADMIN' },
+        role: WorkspaceRole.OWNER,
+      } as any);
+
+      await expect(
+        service.updateMemberRole(wsId, userId, { roleId: 'member-role-id' }),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(service.removeMember(wsId, userId)).rejects.toThrow(ForbiddenException);
+    });
+
     it('update: thành công cập nhật tên và mô tả workspace khi là OWNER/ADMIN', async () => {
       const mockWorkspace = {
         id: wsId,

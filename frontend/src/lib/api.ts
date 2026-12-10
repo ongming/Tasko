@@ -5,6 +5,29 @@ export { ApiError }
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'
 
+const NON_WORKSPACE_PATH_SEGMENTS = new Set([
+  '',
+  'login',
+  'signin',
+  'register',
+  'signup',
+  'verify-email',
+  'forgot-password',
+  'verify-otp',
+  'reset-password',
+  'auth',
+  'workspace',
+])
+
+export function getActiveWorkspaceSlugFromUrl(): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  const firstSegment = window.location.pathname.split('/').filter(Boolean)[0]?.trim()
+  if (!firstSegment || NON_WORKSPACE_PATH_SEGMENTS.has(firstSegment.toLowerCase())) {
+    return undefined
+  }
+  return firstSegment
+}
+
 // Biến lưu giữ Promise refresh đang chạy để tránh việc gọi /refresh nhiều lần đồng thời
 let refreshPromise: Promise<string | null> | null = null
 
@@ -69,6 +92,12 @@ async function request<T = any>(endpoint: string, options: RequestOptions = {}):
   const currentToken = useAuthStore.getState().accessToken
   if (!skipAuth && currentToken && !requestHeaders.has('Authorization')) {
     requestHeaders.set('Authorization', `Bearer ${currentToken}`)
+  }
+
+  // Tự động đính kèm ngữ cảnh Workspace hiện tại để tránh xung đột project.key giữa các Workspace
+  const activeWorkspaceSlug = getActiveWorkspaceSlugFromUrl()
+  if (activeWorkspaceSlug && !requestHeaders.has('X-Workspace-Slug')) {
+    requestHeaders.set('X-Workspace-Slug', activeWorkspaceSlug)
   }
 
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`

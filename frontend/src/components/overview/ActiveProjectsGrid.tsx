@@ -6,11 +6,13 @@ import type { ProjectSummary } from '../../types/overview'
 interface ActiveProjectsGridProps {
   projects: ProjectSummary[]
   createProjectRoute?: string
+  canCreateProject?: boolean
 }
 
 export const ActiveProjectsGrid: React.FC<ActiveProjectsGridProps> = ({
   projects,
   createProjectRoute = '/workspace/projects/new',
+  canCreateProject = true,
 }) => {
   return (
     <div className="flex flex-col gap-3">
@@ -23,13 +25,15 @@ export const ActiveProjectsGrid: React.FC<ActiveProjectsGridProps> = ({
             Theo dõi nhanh tiến độ và truy cập bảng công việc
           </p>
         </div>
-        <Link
-          to={createProjectRoute}
-          className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1 shrink-0 transition-colors"
-        >
-          <PlusCircle className="w-3.5 h-3.5" />
-          <span>Dự án mới</span>
-        </Link>
+        {canCreateProject && (
+          <Link
+            to={createProjectRoute}
+            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1 shrink-0 transition-colors"
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>Dự án mới</span>
+          </Link>
+        )}
       </div>
 
       {projects.length === 0 ? (
@@ -39,15 +43,19 @@ export const ActiveProjectsGrid: React.FC<ActiveProjectsGridProps> = ({
           </div>
           <h3 className="text-sm font-bold text-slate-800">Chưa có dự án nào</h3>
           <p className="text-xs text-slate-500 max-w-sm mt-1 mb-4">
-            Tạo dự án đầu tiên để tổ chức công việc, phân công thành viên và theo dõi tiến độ.
+            {canCreateProject
+              ? 'Tạo dự án đầu tiên để tổ chức công việc, phân công thành viên và theo dõi tiến độ.'
+              : 'Bạn chưa tham gia dự án nào trong không gian làm việc này.'}
           </p>
-          <Link
-            to={createProjectRoute}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-colors"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Tạo dự án mới</span>
-          </Link>
+          {canCreateProject && (
+            <Link
+              to={createProjectRoute}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-colors"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>Tạo dự án mới</span>
+            </Link>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">

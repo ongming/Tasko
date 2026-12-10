@@ -17,6 +17,7 @@ import { CreateTaskCommentDto, UpdateTaskCommentDto } from './dto/task-comment.d
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { ProjectAccessResolver } from '../rbac/project-access-resolver.service.js';
 import {
   buildPaginationMeta,
   normalizePagination,
@@ -59,6 +60,8 @@ export class CommentsService {
     private readonly notificationsService?: NotificationsService,
     @Optional()
     private readonly realtimeGateway?: RealtimeGateway,
+    @Optional()
+    private readonly projectAccessResolver?: ProjectAccessResolver,
   ) {}
 
   private isUuid(val: string): boolean {
@@ -67,15 +70,14 @@ export class CommentsService {
 
   private async resolveProject(projectIdOrKey: string): Promise<Project> {
     let project: Project | null = null;
-    if (this.isUuid(projectIdOrKey)) {
+    if (this.projectAccessResolver) {
+      project = await this.projectAccessResolver.resolveProject(projectIdOrKey);
+    } else if (this.isUuid(projectIdOrKey)) {
       project = await this.projectRepository.findOne({ where: { id: projectIdOrKey } });
     } else {
       project = await this.projectRepository.findOne({
         where: { key: projectIdOrKey.toUpperCase() },
       });
-      if (!project) {
-        project = await this.projectRepository.findOne({ where: { id: projectIdOrKey } });
-      }
     }
 
     if (!project) {

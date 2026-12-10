@@ -293,16 +293,11 @@ export function useKanbanBoard(projectParam: string) {
 
       scheduleDebouncedRef.current(activeId, async () => {
         try {
-          const movedTask = await taskService.moveProjectTask(projectParam, activeId, {
+          await taskService.moveProjectTask(projectParam, activeId, {
             statusId: targetColId,
             position: calculatedPosition,
           })
-          if (movedTask?.workflowWarning) {
-            setWarningMessage(movedTask.workflowWarning)
-            setTimeout(() => setWarningMessage(null), 6000)
-          } else {
-            setWarningMessage(null)
-          }
+          setWarningMessage(null)
         } catch (err: unknown) {
           console.error('Failed to persist task position:', err)
           setAllTasks(pristineTasks)

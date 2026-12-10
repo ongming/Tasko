@@ -11,7 +11,7 @@ import { Repository, DataSource } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import bcrypt from 'bcrypt';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomInt } from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { User } from './entities/user.entity.js';
 import { Session } from './entities/session.entity.js';
@@ -272,9 +272,25 @@ export class AuthService {
         throw new UnauthorizedException('Mã xác thực Google không hợp lệ hoặc đã hết hạn!');
       }
     } 
-    // Cách 2: Xác thực qua Google Access Token (Từ popup chuẩn của nút custom)
+    // Cách 2: Xác thực qua Google Access Token (đối chiếu aud/azp khớp GOOGLE_CLIENT_ID chống Token Substitution)
     else if (accessToken) {
       try {
+        if (clientId) {
+          const tokenInfoRes = await fetch(
+            `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(accessToken)}`,
+          );
+          if (!tokenInfoRes.ok) {
+            throw new UnauthorizedException('Mã xác thực Google không hợp lệ hoặc đã hết hạn!');
+          }
+          const tokenInfo: any = await tokenInfoRes.json();
+          const tokenAudience = tokenInfo?.aud || tokenInfo?.azp;
+          if (!tokenAudience || tokenAudience !== clientId) {
+            throw new UnauthorizedException(
+              'Mã xác thực Google không được cấp cho ứng dụng này!',
+            );
+          }
+        }
+
         const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
@@ -484,8 +500,8 @@ export class AuthService {
     // Xóa toàn bộ token reset cũ của user
     await this.passwordResetTokenRepository.delete({ user_id: user.id });
 
-    // Sinh OTP ngẫu nhiên 6 chữ số
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Sinh OTP ngẫu nhiên an toàn mật mã 6 chữ số (CSPRNG)
+    const otp = randomInt(100000, 1000000).toString();
     const otpHash = this.hashToken(otp);
 
     // Thời hạn 15 phút

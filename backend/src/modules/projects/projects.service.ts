@@ -24,6 +24,8 @@ import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.
 import { WorkspaceRole } from '../workspaces/enums/workspace-role.enum.js';
 import { User } from '../auth/entities/user.entity.js';
 import { Role, RoleScope } from '../rbac/entities/role.entity.js';
+import { ProjectAccessResolver } from '../rbac/project-access-resolver.service.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import { ProjectResponseDto } from './dto/project-response.dto.js';
 import {
@@ -100,6 +102,12 @@ export class ProjectsService {
     @Optional()
     @InjectRepository(Sprint)
     private readonly sprintRepository?: Repository<Sprint>,
+
+    @Optional()
+    private readonly projectAccessResolver?: ProjectAccessResolver,
+
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
 
   private resolveMethodology(
@@ -154,18 +162,119 @@ export class ProjectsService {
   }
 
   /**
-   * Helper tìm Project Entity theo ID hoặc Key
+   * Helper tìm Project Entity theo ID hoặc Key (tuyệt đối không query UUID id bằng chuỗi thường)
    */
-  async findProjectEntity(identifier: string): Promise<Project | null> {
-    if (this.isUuid(identifier)) {
-      const byId = await this.projectRepository.findOne({ where: { id: identifier } });
-      if (byId) return byId;
+  async findProjectEntity(
+    identifier: string,
+    options?: { userId?: string; workspaceId?: string; workspaceSlug?: string },
+  ): Promise<Project | null> {
+    if (!identifier?.trim()) {
+      return null;
     }
-    const byKey = await this.projectRepository.findOne({
+    if (this.projectAccessResolver) {
+      return this.projectAccessResolver.resolveProject(identifier, options);
+    }
+    if (this.isUuid(identifier)) {
+      return this.projectRepository.findOne({ where: { id: identifier } });
+    }
+    return this.projectRepository.findOne({
       where: { key: identifier.toUpperCase() },
     });
-    if (byKey) return byKey;
-    return this.projectRepository.findOne({ where: { id: identifier } });
+  }
+
+  /**
+   * Helper kiểm tra quyền Workspace dùng chung cho cả runtime (ProjectAccessResolver) và unit tests
+   */
+  private isWorkspaceAdminMember(member: WorkspaceMember): boolean {
+    if (this.projectAccessResolver) {
+      return this.projectAccessResolver.isWorkspaceAdminMember(member);
+    }
+    const perms =
+      member.roleEntity?.rolePermissions
+        ?.map((rp) => rp.permission?.code)
+        .filter((code): code is string => Boolean(code)) ?? [];
+    return (
+      member.role === WorkspaceRole.OWNER ||
+      perms.includes('WORKSPACE_ADMIN') ||
+      (!member.roleEntity && member.role === WorkspaceRole.ADMIN)
+    );
+  }
+
+  private async assertProjectPermission(
+    userId: string,
+    project: Project,
+    requiredPermissions: string[],
+  ): Promise<WorkspaceMember> {
+    if (this.projectAccessResolver) {
+      const ctx = await this.projectAccessResolver.assertProjectAccess(
+        userId,
+        project,
+        requiredPermissions,
+      );
+      return ctx.workspaceAccess.member;
+    }
+
+    const wsMember = await this.workspaceMemberRepository.findOne({
+      where: { workspace_id: project.workspace_id, user_id: userId },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
+    });
+    if (!wsMember) {
+      throw new ForbiddenException('Bạn không có quyền truy cập vào dự án này!');
+    }
+
+    if (this.isWorkspaceAdminMember(wsMember)) {
+      return wsMember;
+    }
+
+    const projMember = await this.projectMemberRepository.findOne({
+      where: { project_id: project.id, user_id: userId },
+      relations: {
+        roleEntity: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+      },
+    });
+
+    if (!projMember) {
+      throw new ForbiddenException('Bạn không phải là thành viên của dự án này!');
+    }
+
+    const perms =
+      projMember.roleEntity?.rolePermissions
+        ?.map((rp) => rp.permission?.code)
+        .filter((code): code is string => Boolean(code)) ?? [];
+
+    // Fallback cho bản ghi hoặc mock chưa gắn roleEntity
+    const effectivePerms =
+      perms.length > 0
+        ? perms
+        : projMember.role === ProjectRole.OWNER || project.owner_id === userId
+          ? [
+              'PROJECT_CONFIGURE',
+              'PROJECT_MANAGE',
+              'SPRINT_MANAGE',
+              'TASK_WRITE',
+              'COLLAB_AND_AI_USE',
+              'PROJECT_VIEW_ONLY',
+            ]
+          : projMember.role === ProjectRole.VIEWER
+            ? ['PROJECT_VIEW_ONLY']
+            : ['TASK_WRITE', 'COLLAB_AND_AI_USE', 'PROJECT_VIEW_ONLY'];
+
+    const hasAll = requiredPermissions.every((p) => effectivePerms.includes(p));
+    if (!hasAll) {
+      throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này trên dự án!');
+    }
+
+    return wsMember;
   }
 
   /**
@@ -185,16 +294,38 @@ export class ProjectsService {
       throw new NotFoundException('Không gian làm việc không tồn tại!');
     }
 
-    // 2. Kiểm tra tư cách thành viên & quyền hạn
-    const member = await this.workspaceMemberRepository.findOne({
-      where: { workspace_id: dto.workspaceId, user_id: userId },
-    });
-    if (!member) {
-      throw new ForbiddenException('Bạn không phải là thành viên của không gian làm việc này!');
-    }
+    // 2. Kiểm tra quyền tạo dự án (WORKSPACE_PROJECT_CREATE / Workspace OWNER / ADMIN)
+    if (this.projectAccessResolver) {
+      await this.projectAccessResolver.assertWorkspacePermission(userId, dto.workspaceId, [
+        'WORKSPACE_PROJECT_CREATE',
+      ]);
+    } else {
+      const member = await this.workspaceMemberRepository.findOne({
+        where: { workspace_id: dto.workspaceId, user_id: userId },
+        relations: {
+          roleEntity: {
+            rolePermissions: {
+              permission: true,
+            },
+          },
+        },
+      });
+      if (!member) {
+        throw new ForbiddenException('Bạn không phải là thành viên của không gian làm việc này!');
+      }
 
-    if (member.role === WorkspaceRole.VIEWER) {
-      throw new ForbiddenException('Thành viên chỉ xem (VIEWER) không có quyền tạo dự án mới!');
+      const perms =
+        member.roleEntity?.rolePermissions
+          ?.map((rp) => rp.permission?.code)
+          .filter((code): code is string => Boolean(code)) ?? [];
+      const canCreateProject =
+        this.isWorkspaceAdminMember(member) || perms.includes('WORKSPACE_PROJECT_CREATE');
+
+      if (!canCreateProject) {
+        throw new ForbiddenException(
+          'Bạn không có quyền tạo dự án mới trong không gian làm việc này!',
+        );
+      }
     }
 
     // 3. Kiểm tra tính duy nhất của Key trong cùng một Workspace
@@ -253,35 +384,49 @@ export class ProjectsService {
 
         if (uniqueMemberMap.size > 0) {
           const candidateUserIds = Array.from(uniqueMemberMap.keys());
-          const [existingUsers, projectRoles] = await Promise.all([
-            queryRunner.manager.find(User, { where: { id: In(candidateUserIds) } }),
+          const [existingWorkspaceMembers, projectRoles] = await Promise.all([
+            queryRunner.manager.find(WorkspaceMember, {
+              where: {
+                workspace_id: dto.workspaceId,
+                user_id: In(candidateUserIds),
+              },
+            }),
             queryRunner.manager.find(Role, { where: { scope: RoleScope.PROJECT } }),
           ]);
 
-          const validUserIds = new Set(existingUsers.map((u) => u.id));
+          const validWorkspaceUserIds = new Set(
+            existingWorkspaceMembers.map((wm) => wm.user_id),
+          );
+          const outsiderUserIds = candidateUserIds.filter(
+            (uid) => !validWorkspaceUserIds.has(uid),
+          );
+          if (outsiderUserIds.length > 0) {
+            throw new BadRequestException(
+              'Chỉ có thể thêm thành viên đã thuộc Không gian làm việc vào dự án mới!',
+            );
+          }
+
           const roleById = new Map(projectRoles.map((r) => [r.id, r]));
           const defaultMemberRole =
             projectRoles.find((r) => r.name === 'MEMBER') ||
             projectRoles.find((r) => r.name !== 'OWNER') ||
             null;
 
-          const extraMembers = candidateUserIds
-            .filter((uid) => validUserIds.has(uid))
-            .map((uid) => {
-              const requestedRoleId = uniqueMemberMap.get(uid);
-              const requestedRole = requestedRoleId ? roleById.get(requestedRoleId) : undefined;
-              const resolvedRole =
-                requestedRole && requestedRole.name !== 'OWNER' ? requestedRole : defaultMemberRole;
-              const legacyRole =
-                resolvedRole?.name === 'VIEWER' ? ProjectRole.VIEWER : ProjectRole.MEMBER;
+          const extraMembers = candidateUserIds.map((uid) => {
+            const requestedRoleId = uniqueMemberMap.get(uid);
+            const requestedRole = requestedRoleId ? roleById.get(requestedRoleId) : undefined;
+            const resolvedRole =
+              requestedRole && requestedRole.name !== 'OWNER' ? requestedRole : defaultMemberRole;
+            const legacyRole =
+              resolvedRole?.name === 'VIEWER' ? ProjectRole.VIEWER : ProjectRole.MEMBER;
 
-              return queryRunner.manager.create(ProjectMember, {
-                project_id: savedProject.id,
-                user_id: uid,
-                role: legacyRole,
-                roleId: resolvedRole ? resolvedRole.id : null,
-              });
+            return queryRunner.manager.create(ProjectMember, {
+              project_id: savedProject.id,
+              user_id: uid,
+              role: legacyRole,
+              roleId: resolvedRole ? resolvedRole.id : null,
             });
+          });
 
           if (extraMembers.length > 0) {
             await queryRunner.manager.save(ProjectMember, extraMembers);
@@ -403,49 +548,70 @@ export class ProjectsService {
   }
 
   /**
-   * 2. LẤY DANH SÁCH DỰ ÁN THEO WORKSPACE HOẶC TẤT CẢ DỰ ÁN CỦA USER
+   * 2. LẤY DANH SÁCH DỰ ÁN THEO WORKSPACE HOẶC TẤT CẢ DỰ ÁN CỦA USER (PRIVATE THEO THÀNH VIÊN)
    */
   async findAllByWorkspace(userId: string, workspaceId?: string): Promise<ProjectResponseDto[]> {
     if (workspaceId) {
-      const member = await this.workspaceMemberRepository.findOne({
-        where: { workspace_id: workspaceId, user_id: userId },
-      });
-      if (!member) {
-        throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
+      let isAdmin = false;
+      if (this.projectAccessResolver) {
+        const wsAccess = await this.projectAccessResolver.assertWorkspacePermission(
+          userId,
+          workspaceId,
+          ['WORKSPACE_PROJECT_VIEW'],
+        );
+        isAdmin = wsAccess.isWorkspaceAdmin;
+        workspaceId = wsAccess.workspaceId;
+      } else {
+        const member = await this.workspaceMemberRepository.findOne({
+          where: { workspace_id: workspaceId, user_id: userId },
+          relations: {
+            roleEntity: {
+              rolePermissions: {
+                permission: true,
+              },
+            },
+          },
+        });
+        if (!member) {
+          throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
+        }
+        isAdmin = this.isWorkspaceAdminMember(member);
       }
 
       const projects = await this.projectRepository.find({
         where: { workspace_id: workspaceId },
         order: { created_at: 'DESC' },
       });
-      return projects.map((p) => this.mapToResponse(p));
+
+      if (isAdmin) {
+        return (projects || []).map((p) => this.mapToResponse(p));
+      }
+
+      const projectMemberships = await this.projectMemberRepository.find({
+        where: { user_id: userId },
+      });
+      const memberProjectIds = new Set((projectMemberships || []).map((pm) => pm.project_id));
+      return (projects || [])
+        .filter((p) => memberProjectIds.has(p.id))
+        .map((p) => this.mapToResponse(p));
+    }
+
+    if (this.projectAccessResolver) {
+      const scope = await this.projectAccessResolver.getAccessibleProjectScope(userId);
+      if (scope.workspaceIds.length === 0) {
+        return [];
+      }
+      const projects = await this.projectRepository.find({
+        where: { workspace_id: In(scope.workspaceIds) },
+        order: { created_at: 'DESC' },
+      });
+      return (projects || [])
+        .filter((p) => this.projectAccessResolver!.canSeeProject(p, scope))
+        .map((p) => this.mapToResponse(p));
     }
 
     const userMembers = await this.workspaceMemberRepository.find({
       where: { user_id: userId },
-    });
-    if (!userMembers || userMembers.length === 0) {
-      return [];
-    }
-    const wsIds = userMembers.map((m) => m.workspace_id);
-    const projects = await this.projectRepository.find({
-      where: { workspace_id: In(wsIds) },
-      order: { created_at: 'DESC' },
-    });
-    return (projects || []).map((p) => this.mapToResponse(p));
-  }
-
-  /**
-   * 3. LẤY CHI TIẾT DỰ ÁN THEO ID HOẶC KEY
-   */
-  async findById(userId: string, identifier: string): Promise<ProjectResponseDto> {
-    const project = await this.findProjectEntity(identifier);
-    if (!project) {
-      throw new NotFoundException('Dự án không tồn tại hoặc đã bị xóa!');
-    }
-
-    const member = await this.workspaceMemberRepository.findOne({
-      where: { workspace_id: project.workspace_id, user_id: userId },
       relations: {
         roleEntity: {
           rolePermissions: {
@@ -454,11 +620,39 @@ export class ProjectsService {
         },
       },
     });
-    if (!member) {
-      throw new ForbiddenException('Bạn không có quyền truy cập vào dự án này!');
+    if (!userMembers || userMembers.length === 0) {
+      return [];
+    }
+    const wsIds = userMembers.map((m) => m.workspace_id);
+    const fullAccessWsIds = new Set(
+      userMembers.filter((m) => this.isWorkspaceAdminMember(m)).map((m) => m.workspace_id),
+    );
+    const [projects, projectMemberships] = await Promise.all([
+      this.projectRepository.find({
+        where: { workspace_id: In(wsIds) },
+        order: { created_at: 'DESC' },
+      }),
+      this.projectMemberRepository.find({
+        where: { user_id: userId },
+      }),
+    ]);
+    const memberProjectIds = new Set((projectMemberships || []).map((pm) => pm.project_id));
+    return (projects || [])
+      .filter((p) => fullAccessWsIds.has(p.workspace_id) || memberProjectIds.has(p.id))
+      .map((p) => this.mapToResponse(p));
+  }
+
+  /**
+   * 3. LẤY CHI TIẾT DỰ ÁN THEO ID HOẶC KEY (PRIVATE THEO THÀNH VIÊN)
+   */
+  async findById(userId: string, identifier: string): Promise<ProjectResponseDto> {
+    const project = await this.findProjectEntity(identifier, { userId });
+    if (!project) {
+      throw new NotFoundException('Dự án không tồn tại hoặc đã bị xóa!');
     }
 
-    const access = await this.resolveUserProjectAccess(project, userId, member);
+    const wsMember = await this.assertProjectPermission(userId, project, ['PROJECT_VIEW_ONLY']);
+    const access = await this.resolveUserProjectAccess(project, userId, wsMember);
     return this.mapToResponse(project, access);
   }
 
@@ -466,10 +660,12 @@ export class ProjectsService {
    * 4. LẤY DANH SÁCH TRẠNG THÁI (STATUSES) CỦA DỰ ÁN
    */
   async findStatusesByProject(userId: string, identifier: string): Promise<Status[]> {
-    const project = await this.findProjectEntity(identifier);
+    const project = await this.findProjectEntity(identifier, { userId });
     if (!project) {
       throw new NotFoundException('Dự án không tồn tại!');
     }
+
+    await this.assertProjectPermission(userId, project, ['PROJECT_VIEW_ONLY']);
 
     return this.statusRepository.find({
       where: { project_id: project.id },
@@ -478,13 +674,15 @@ export class ProjectsService {
   }
 
   /**
-   * 5. LẤY DANH SÁCH LOẠI CÔNG VIỆC (WORK TYPES) CỦA DỰ ÁN
+   * 5. LẤY DANH SÁCH LOẠI CÔNG VIỆC (WORK TYPES) CỦA DỰ ÁN (CHỈ ĐỌC, KHÔNG GHI DB TRONG GET)
    */
   async findWorkTypesByProject(userId: string, identifier: string): Promise<WorkType[]> {
-    const project = await this.findProjectEntity(identifier);
+    const project = await this.findProjectEntity(identifier, { userId });
     if (!project) {
       throw new NotFoundException('Dự án không tồn tại!');
     }
+
+    await this.assertProjectPermission(userId, project, ['PROJECT_VIEW_ONLY']);
 
     const list = await this.workTypeRepository.find({
       where: { project_id: project.id },
@@ -499,7 +697,6 @@ export class ProjectsService {
       });
       if (legacyModule) {
         legacyModule.isModule = true;
-        await this.workTypeRepository.save(legacyModule);
       }
     }
 
@@ -563,21 +760,14 @@ export class ProjectsService {
       throw new NotFoundException('Người dùng không tồn tại trong hệ thống!');
     }
 
-    // Nếu người dùng chưa thuộc Không gian làm việc, tự động bổ sung vào Workspace để có thể truy cập dự án
+    // Chặn leo thang quyền: CHỈ cho phép thêm người dùng đã thuộc Không gian làm việc cha
     const wsMember = await this.workspaceMemberRepository.findOne({
       where: { workspace_id: project.workspace_id, user_id: targetUser.id },
     });
     if (!wsMember) {
-      const wsMemberRole = await this.roleRepository.findOne({
-        where: { name: 'MEMBER', scope: RoleScope.WORKSPACE },
-      });
-      const newWsMember = this.workspaceMemberRepository.create({
-        workspace_id: project.workspace_id,
-        user_id: targetUser.id,
-        role: WorkspaceRole.MEMBER,
-        roleId: wsMemberRole?.id || null,
-      });
-      await this.workspaceMemberRepository.save(newWsMember);
+      throw new BadRequestException(
+        'Người dùng chưa là thành viên của không gian làm việc này. Vui lòng yêu cầu Quản trị viên thêm họ vào không gian làm việc trước!',
+      );
     }
 
     const existing = await this.projectMemberRepository.findOne({
@@ -705,6 +895,17 @@ export class ProjectsService {
     }
 
     await this.projectMemberRepository.remove(member);
+
+    if (this.starredProjectRepository) {
+      await this.starredProjectRepository
+        .delete({ userId: targetUserId, projectId: project.id })
+        .catch(() => undefined);
+    }
+
+    await this.realtimeGateway
+      ?.evictUserFromProjects(targetUserId, [project.id])
+      .catch(() => undefined);
+
     return { success: true, message: 'Đã xóa thành viên khỏi dự án thành công!' };
   }
 
@@ -1432,16 +1633,11 @@ export class ProjectsService {
     idOrKey: string,
     dto: UpdateProjectSettingsDto | Record<string, any>,
   ): Promise<ProjectResponseDto> {
-    const project = await this.findProjectEntity(idOrKey);
+    const project = await this.findProjectEntity(idOrKey, { userId });
     if (!project) {
       throw new NotFoundException('Dự án không tồn tại hoặc đã bị xóa!');
     }
-    const member = await this.workspaceMemberRepository.findOne({
-      where: { workspace_id: project.workspace_id, user_id: userId },
-    });
-    if (!member) {
-      throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
-    }
+    await this.assertProjectPermission(userId, project, ['PROJECT_CONFIGURE']);
 
     if (dto.name !== undefined) project.name = dto.name.trim();
     if (dto.description !== undefined) {
@@ -1511,25 +1707,12 @@ export class ProjectsService {
    * 16. XÓA MỀM DỰ ÁN (THEO ID HOẶC KEY)
    */
   async delete(userId: string, identifier: string): Promise<void> {
-    const project = await this.findProjectEntity(identifier);
+    const project = await this.findProjectEntity(identifier, { userId });
     if (!project) {
       throw new NotFoundException('Dự án không tồn tại hoặc đã bị xóa!');
     }
 
-    const member = await this.workspaceMemberRepository.findOne({
-      where: { workspace_id: project.workspace_id, user_id: userId },
-    });
-    if (!member) {
-      throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
-    }
-
-    const isProjectOwner = project.owner_id === userId;
-    const isWorkspaceAdminOrOwner =
-      member.role === WorkspaceRole.OWNER || member.role === WorkspaceRole.ADMIN;
-
-    if (!isProjectOwner && !isWorkspaceAdminOrOwner) {
-      throw new ForbiddenException('Chỉ chủ sở hữu dự án hoặc Quản trị viên mới có quyền xóa dự án!');
-    }
+    await this.assertProjectPermission(userId, project, ['PROJECT_MANAGE']);
 
     await this.projectRepository.softRemove(project);
   }
@@ -1540,34 +1723,72 @@ export class ProjectsService {
   async getStarredProjects(userId: string) {
     if (!this.starredProjectRepository) return [];
 
-    const [starredRows, memberships] = await Promise.all([
-      this.starredProjectRepository.find({
-        where: { userId },
+    const starredRows = await this.starredProjectRepository.find({
+      where: { userId },
+      relations: {
+        project: {
+          workspace: true,
+        },
+      },
+      order: { createdAt: 'DESC' },
+    });
+
+    if (this.projectAccessResolver) {
+      const scope = await this.projectAccessResolver.getAccessibleProjectScope(userId);
+      return starredRows
+        .filter((sp) => {
+          if (!sp.project || sp.project.deleted_at || !sp.project.workspace) {
+            return false;
+          }
+          return this.projectAccessResolver!.canSeeProject(sp.project, scope);
+        })
+        .map((sp) => ({
+          id: sp.project.id,
+          key: sp.project.key,
+          name: sp.project.name,
+          color: sp.project.color,
+          workspaceSlug: sp.project.workspace.slug,
+          workspaceName: sp.project.workspace.name,
+          starredAt: sp.createdAt,
+        }));
+    }
+
+    const [memberships, projectMemberships] = await Promise.all([
+      this.workspaceMemberRepository.find({
+        where: { user_id: userId },
         relations: {
-          project: {
-            workspace: true,
+          roleEntity: {
+            rolePermissions: {
+              permission: true,
+            },
           },
         },
-        order: { createdAt: 'DESC' },
       }),
-      this.workspaceMemberRepository.find({
+      this.projectMemberRepository.find({
         where: { user_id: userId },
       }),
     ]);
 
-    const allowedWorkspaceIds = Array.isArray(memberships)
-      ? new Set(memberships.map((m) => m.workspace_id))
-      : null;
+    const fullAccessWsIds = new Set(
+      (memberships || [])
+        .filter((m) => this.isWorkspaceAdminMember(m))
+        .map((m) => m.workspace_id),
+    );
+    const allowedWorkspaceIds = new Set((memberships || []).map((m) => m.workspace_id));
+    const memberProjectIds = new Set((projectMemberships || []).map((pm) => pm.project_id));
 
     return starredRows
       .filter((sp) => {
         if (!sp.project || sp.project.deleted_at || !sp.project.workspace) {
           return false;
         }
-        if (allowedWorkspaceIds && !allowedWorkspaceIds.has(sp.project.workspace_id)) {
+        if (!allowedWorkspaceIds.has(sp.project.workspace_id)) {
           return false;
         }
-        return true;
+        return (
+          fullAccessWsIds.has(sp.project.workspace_id) ||
+          memberProjectIds.has(sp.project.id)
+        );
       })
       .map((sp) => ({
         id: sp.project.id,
@@ -1584,17 +1805,12 @@ export class ProjectsService {
     userId: string,
     identifier: string,
   ): Promise<{ projectId: string; starred: boolean }> {
-    const project = await this.findProjectEntity(identifier);
+    const project = await this.findProjectEntity(identifier, { userId });
     if (!project) {
       throw new NotFoundException('Dự án không tồn tại hoặc đã bị xóa!');
     }
 
-    const member = await this.workspaceMemberRepository.findOne({
-      where: { workspace_id: project.workspace_id, user_id: userId },
-    });
-    if (!member) {
-      throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
-    }
+    await this.assertProjectPermission(userId, project, ['PROJECT_VIEW_ONLY']);
 
     if (!this.starredProjectRepository) {
       throw new BadRequestException('Chưa khởi tạo kho lưu trữ dự án đánh dấu sao!');

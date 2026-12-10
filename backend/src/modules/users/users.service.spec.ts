@@ -175,4 +175,15 @@ describe('UsersService', () => {
       expect(isNewMatch).toBe(true);
     });
   });
+
+  describe('searchUsers', () => {
+    it('returns empty array for wildcard-only or too-short queries (anti-enumeration)', async () => {
+      userRepo.createQueryBuilder = vi.fn();
+
+      expect(await service.searchUsers('%', 'u-1')).toEqual([]);
+      expect(await service.searchUsers('__', 'u-1')).toEqual([]);
+      expect(await service.searchUsers('a', 'u-1')).toEqual([]);
+      expect(userRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+  });
 });

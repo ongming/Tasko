@@ -15,11 +15,16 @@ export interface UserSearchItem {
 
 export const userService = {
   /**
-   * Tìm kiếm người dùng trong hệ thống bằng email hoặc họ tên
-   * GET /api/v1/users/search?q=...
+   * Tìm kiếm người dùng trong hệ thống (hoặc trong phạm vi một Workspace) bằng email hoặc họ tên
+   * GET /api/v1/users/search?q=...&workspaceId=...
    */
-  searchUsers: (query: string) =>
-    api.get<UserSearchItem[]>(`/users/search?q=${encodeURIComponent(query)}`),
+  searchUsers: (query: string, workspaceId?: string) => {
+    const params = new URLSearchParams({ q: query })
+    if (workspaceId) {
+      params.set('workspaceId', workspaceId)
+    }
+    return api.get<UserSearchItem[]>(`/users/search?${params.toString()}`)
+  },
 
   /**
    * Lấy thông tin hồ sơ tài khoản hiện tại
