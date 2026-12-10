@@ -181,7 +181,7 @@ describe('RbacPermissionGuard - Unit Tests', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow(NotFoundException);
     });
 
-    it('chặn Zombie Access: ném ForbiddenException nếu user không còn trong workspace_members dù còn project_members', async () => {
+    it('cho phép thành viên trực tiếp của Project (khách ngoài Workspace) đi qua nếu có đủ quyền Project', async () => {
       vi.mocked(reflector.getAllAndOverride).mockReturnValue(['PROJECT_VIEW_ONLY']);
       const ctx = createMockContext({ id: mockUserId }, { projectId: mockProjectId });
 
@@ -194,8 +194,18 @@ describe('RbacPermissionGuard - Unit Tests', () => {
         },
       });
 
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(projMemberRepo.findOne).toHaveBeenCalled();
+    });
+
+    it('chặn khi user không thuộc cả Workspace lẫn Project', async () => {
+      vi.mocked(reflector.getAllAndOverride).mockReturnValue(['PROJECT_VIEW_ONLY']);
+      const ctx = createMockContext({ id: mockUserId }, { projectId: mockProjectId });
+
+      wsMemberRepo.findOne.mockResolvedValue(null);
+      projMemberRepo.findOne.mockResolvedValue(null);
+
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
-      expect(projMemberRepo.findOne).not.toHaveBeenCalled();
     });
 
     it('Workspace ADMIN có quyền vượt cấp (toàn quyền) trên mọi dự án thuộc Workspace', async () => {

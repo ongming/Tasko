@@ -31,7 +31,7 @@ export function AuthLayout({
 
       {/* Main Auth Card */}
       <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
-        <div className="w-full max-w-[480px] bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-slate-200/60 p-7 sm:p-10">
+        <div className="w-full max-w-[460px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-7 sm:p-9">
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-tight">
             {title}
           </h1>
@@ -42,7 +42,7 @@ export function AuthLayout({
           {children}
 
           {/* Footer */}
-          <div className="mt-6 pt-5 border-t border-slate-100 text-center flex flex-col gap-2">
+          <div className="mt-6 pt-5 border-t border-slate-100 text-center">
             <p className="text-xs text-slate-500">
               {footerPrompt}{' '}
               <Link
@@ -51,13 +51,6 @@ export function AuthLayout({
               >
                 {footerLinkText}
               </Link>
-            </p>
-            <p className="text-[11px] text-slate-400">
-              Cần trợ giúp? Truy cập{' '}
-              <a href="#help" className="underline hover:text-slate-600 font-medium">
-                trung tâm hỗ trợ
-              </a>{' '}
-              của Tasko.
             </p>
           </div>
         </div>

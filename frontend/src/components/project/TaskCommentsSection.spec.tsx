@@ -234,4 +234,50 @@ describe('TaskCommentsSection', () => {
       }
     })
   })
+
+  it('hỗ trợ gõ @ để chọn thành viên gợi ý, gửi kèm mentionedUserIds và tô sáng @mention', async () => {
+    vi.mocked(commentService.getComments).mockResolvedValue([
+      {
+        ...sampleComments[0],
+        content: 'Nhờ @Trần Bảo xem giúp phần này',
+      },
+    ])
+    vi.mocked(commentService.createComment).mockResolvedValue({
+      ...sampleComments[0],
+      id: 'cmt-mention',
+      content: 'Kiểm tra giúp mình @Trần Bảo nhé',
+    })
+
+    const members = [
+      {
+        id: 'pm-1',
+        userId: 'user-bao',
+        user: { id: 'user-bao', fullName: 'Trần Bảo', email: 'bao@tasko.dev', avatarUrl: null },
+      },
+    ]
+
+    renderWithQuery(
+      <TaskCommentsSection projectId="TASKO" taskId="task-1" members={members} />,
+    )
+
+    expect(await screen.findByText('@Trần Bảo')).toBeInTheDocument()
+
+    const textarea = screen.getByPlaceholderText(/Viết bình luận/i) as HTMLTextAreaElement
+    fireEvent.change(textarea, {
+      target: { value: 'Kiểm tra giúp @Trần', selectionStart: 19 },
+    })
+
+    const option = await screen.findByRole('option', { name: /Trần Bảo/i })
+    fireEvent.mouseDown(option)
+
+    expect(textarea.value).toBe('Kiểm tra giúp @Trần Bảo ')
+    fireEvent.click(screen.getByRole('button', { name: /Gửi/i }))
+
+    await waitFor(() => {
+      expect(commentService.createComment).toHaveBeenCalledWith('TASKO', 'task-1', {
+        content: 'Kiểm tra giúp @Trần Bảo',
+        mentionedUserIds: ['user-bao'],
+      })
+    })
+  })
 })

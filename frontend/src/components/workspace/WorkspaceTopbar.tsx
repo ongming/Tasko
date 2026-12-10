@@ -133,7 +133,7 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
                 className="w-8 h-8 rounded-full object-cover ring-2 ring-white shadow-xs shrink-0"
               />
             ) : (
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white font-semibold text-xs flex items-center justify-center ring-2 ring-white shadow-xs shrink-0 select-none">
+              <div className="w-8 h-8 rounded-full bg-indigo-600 text-white font-semibold text-xs flex items-center justify-center ring-2 ring-white shadow-xs shrink-0 select-none">
                 {getInitials(user?.full_name || user?.fullName)}
               </div>
             )}

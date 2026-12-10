@@ -198,7 +198,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150 overflow-y-auto"
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-3xl overflow-hidden flex flex-col my-8 animate-in zoom-in-95 duration-150"
+        className="bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 w-full max-w-3xl overflow-hidden flex flex-col my-8 animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Modal */}

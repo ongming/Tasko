@@ -169,7 +169,7 @@ export const StatusesSettingsTab: React.FC<StatusesSettingsTabProps> = ({
       {/* Modal Thêm / Sửa Status */}
       {isStatusModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+          <div className="bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200 max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-900">
                 {editingStatus ? 'Chỉnh sửa cột trạng thái' : 'Thêm cột trạng thái mới'}
@@ -259,7 +259,7 @@ export const StatusesSettingsTab: React.FC<StatusesSettingsTabProps> = ({
       {/* Modal Xóa Status (Fallback) */}
       {deletingStatus && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+          <div className="bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200 max-w-md w-full p-5 space-y-4">
             <div className="flex items-center gap-3 text-rose-600">
               <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
               <div>

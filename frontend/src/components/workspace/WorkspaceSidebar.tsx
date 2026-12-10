@@ -642,7 +642,7 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
                     left: `${dropdownCoords.left}px`,
                     width: `${dropdownCoords.width}px`,
                   }}
-                  className="z-[9999] bg-white rounded-xl shadow-2xl border border-slate-200/90 py-1.5 animate-in fade-in zoom-in-95 duration-150"
+                  className="z-[9999] bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200/90 py-1.5 animate-in fade-in zoom-in-95 duration-150"
                 >
                   <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Không gian làm việc
@@ -861,7 +861,7 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
               top: `${starredCoords.top}px`,
               left: `${starredCoords.left}px`,
             }}
-            className="w-80 sm:w-88 bg-white rounded-2xl shadow-2xl border border-slate-200/90 z-50 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="w-80 sm:w-88 bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 z-50 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
           >
             {/* Header: Title + Close Button */}
             <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
@@ -1013,7 +1013,7 @@ export function WorkspaceSidebar({ isMobileOpen, setIsMobileOpen }: WorkspaceSid
           <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
             <div
               ref={deleteModalRef}
-              className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 flex flex-col gap-4 animate-in zoom-in-95 duration-150"
+              className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl shadow-slate-900/10 border border-slate-200 flex flex-col gap-4 animate-in zoom-in-95 duration-150"
             >
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">

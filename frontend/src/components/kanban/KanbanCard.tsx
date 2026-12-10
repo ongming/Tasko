@@ -2,6 +2,7 @@ import React from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { TaskItem } from '@/types/task'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 
 export interface KanbanCardProps {
   task: TaskItem
@@ -40,7 +41,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   // Giao diện Thẻ bóng bay theo chuột khi đang kéo (DragOverlay)
   if (isOverlay) {
     return (
-      <div className="bg-white p-3 rounded-lg border-2 border-indigo-500 shadow-2xl rotate-2 select-none w-[260px] cursor-grabbing flex flex-col gap-2">
+      <div className="bg-white p-3 rounded-lg border-2 border-indigo-500 shadow-xl shadow-slate-900/10 rotate-2 select-none w-[260px] cursor-grabbing flex flex-col gap-2">
         <div className="text-xs font-semibold text-slate-800 line-clamp-2 leading-snug">
           {task.title}
         </div>
@@ -137,17 +138,13 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           )}
 
           {task.assignee ? (
-            task.assignee.avatarUrl ? (
-              <img
-                src={task.assignee.avatarUrl}
-                alt={task.assignee.name || ''}
-                className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200"
-              />
-            ) : (
-              <div className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[9px] font-bold flex items-center justify-center">
-                {task.assignee.name ? task.assignee.name.slice(0, 1).toUpperCase() : 'U'}
-              </div>
-            )
+            <UserAvatar
+              src={task.assignee.avatarUrl}
+              name={task.assignee.name}
+              initialsLength={1}
+              className="w-5 h-5 ring-1 ring-slate-200"
+              fallbackClassName="bg-indigo-600 text-white text-[9px] font-bold"
+            />
           ) : null}
         </div>
       </div>

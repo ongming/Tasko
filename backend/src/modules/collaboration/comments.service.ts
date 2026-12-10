@@ -6,7 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { TaskComment } from './entities/task-comment.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
@@ -228,11 +228,47 @@ export class CommentsService {
     });
 
     if (this.notificationsService) {
-      const recipients = new Set<string>();
-      if (task.assignee_id && task.assignee_id !== userId) recipients.add(task.assignee_id);
-      if (task.reporter_id && task.reporter_id !== userId) recipients.add(task.reporter_id);
+      const candidateMentionIds = Array.from(
+        new Set(
+          (dto.mentionedUserIds ?? []).filter(
+            (id): id is string => typeof id === 'string' && id.trim().length > 0 && id !== userId,
+          ),
+        ),
+      );
 
-      if (recipients.size > 0) {
+      let mentionedRecipients = new Set<string>();
+      if (candidateMentionIds.length > 0) {
+        if (typeof this.projectMemberRepository?.find === 'function') {
+          const validMembers = await this.projectMemberRepository.find({
+            where: { project_id: project.id, user_id: In(candidateMentionIds) },
+          });
+          for (const pm of validMembers) {
+            if (pm.user_id && pm.user_id !== userId) {
+              mentionedRecipients.add(pm.user_id);
+            }
+          }
+        } else {
+          mentionedRecipients = new Set(candidateMentionIds);
+        }
+      }
+
+      const commentRecipients = new Set<string>();
+      if (
+        task.assignee_id &&
+        task.assignee_id !== userId &&
+        !mentionedRecipients.has(task.assignee_id)
+      ) {
+        commentRecipients.add(task.assignee_id);
+      }
+      if (
+        task.reporter_id &&
+        task.reporter_id !== userId &&
+        !mentionedRecipients.has(task.reporter_id)
+      ) {
+        commentRecipients.add(task.reporter_id);
+      }
+
+      if (mentionedRecipients.size > 0 || commentRecipients.size > 0) {
         let workspaceSlug: string | undefined = project.workspace?.slug;
         if (!workspaceSlug) {
           const projectWithWs = await this.projectRepository
@@ -245,20 +281,34 @@ export class CommentsService {
         }
 
         const authorName = withAuthor?.user?.full_name || 'Thành viên';
-        for (const recipientId of recipients) {
+        const baseData = {
+          ...(workspaceSlug ? { workspaceSlug } : {}),
+          projectId: project.id,
+          projectKey: project.key,
+          taskId: task.id,
+          taskKey: task.task_key,
+        };
+
+        for (const recipientId of mentionedRecipients) {
+          this.notificationsService
+            .createNotification({
+              userId: recipientId,
+              type: NotificationType.COMMENTED,
+              title: `Được nhắc đến ở ${task.task_key}`,
+              message: `${authorName} đã nhắc đến bạn trong "${task.title}": ${trimmedContent.slice(0, 80)}`,
+              data: baseData,
+            })
+            .catch(() => undefined);
+        }
+
+        for (const recipientId of commentRecipients) {
           this.notificationsService
             .createNotification({
               userId: recipientId,
               type: NotificationType.COMMENTED,
               title: `Bình luận mới ở ${task.task_key}`,
               message: `${authorName} đã bình luận trong "${task.title}": ${trimmedContent.slice(0, 80)}`,
-              data: {
-                ...(workspaceSlug ? { workspaceSlug } : {}),
-                projectId: project.id,
-                projectKey: project.key,
-                taskId: task.id,
-                taskKey: task.task_key,
-              },
+              data: baseData,
             })
             .catch(() => undefined);
         }

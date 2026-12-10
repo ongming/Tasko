@@ -8,7 +8,7 @@ export interface MainLayoutProps {
 
 export function MainLayout({ children }: MainLayoutProps) {
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8faff] text-slate-800 selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-white text-slate-900 selection:bg-indigo-500 selection:text-white">
       {/* Header dùng chung */}
       <Header />
 

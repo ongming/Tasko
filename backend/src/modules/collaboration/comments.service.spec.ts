@@ -344,4 +344,80 @@ describe('CommentsService', () => {
       });
     });
   });
+
+  describe('@mention notifications', () => {
+    it('gửi thông báo Được nhắc đến cho thành viên hợp lệ trong dự án và không gửi trùng thông báo bình luận', async () => {
+      const notificationsMock = {
+        createNotification: vi.fn().mockResolvedValue({}),
+      };
+      const serviceWithNotif = new (service.constructor as any)(
+        commentRepo,
+        taskRepo,
+        projectRepo,
+        projectMemberRepo,
+        workspaceMemberRepo,
+        notificationsMock,
+      );
+
+      projectRepo.findOne.mockResolvedValue({
+        ...mockProject,
+        workspace: { slug: 'ws' },
+      });
+      taskRepo.findOne.mockResolvedValue({
+        ...mockTask,
+        task_key: 'TSK-1',
+        title: 'Hoàn thiện UI',
+        assignee_id: otherUserId,
+        reporter_id: ownerId,
+      });
+      commentRepo.create.mockReturnValue({
+        id: commentId,
+        task_id: taskId,
+        user_id: authorId,
+        content: 'Nhờ @Bob kiểm tra giúp',
+        is_edited: false,
+      });
+      commentRepo.save.mockResolvedValue({
+        id: commentId,
+        task_id: taskId,
+        user_id: authorId,
+        content: 'Nhờ @Bob kiểm tra giúp',
+        is_edited: false,
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+      commentRepo.findOne.mockResolvedValue({
+        id: commentId,
+        task_id: taskId,
+        user_id: authorId,
+        content: 'Nhờ @Bob kiểm tra giúp',
+        is_edited: false,
+        user: { id: authorId, full_name: 'Alice', email: 'alice@tasko.vn' },
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+      projectMemberRepo.find = vi.fn().mockResolvedValue([
+        { user_id: otherUserId },
+      ]);
+
+      await serviceWithNotif.create(projectId, taskId, authorId, {
+        content: 'Nhờ @Bob kiểm tra giúp',
+        mentionedUserIds: [otherUserId, 'outsider-id'],
+      });
+
+      expect(notificationsMock.createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: otherUserId,
+          title: 'Được nhắc đến ở TSK-1',
+        }),
+      );
+      expect(notificationsMock.createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: ownerId,
+          title: 'Bình luận mới ở TSK-1',
+        }),
+      );
+      expect(notificationsMock.createNotification).toHaveBeenCalledTimes(2);
+    });
+  });
 });

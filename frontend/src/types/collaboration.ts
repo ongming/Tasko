@@ -18,6 +18,7 @@ export interface TaskCommentItem {
 
 export interface CreateCommentPayload {
   content: string
+  mentionedUserIds?: string[]
 }
 
 export interface UpdateCommentPayload {

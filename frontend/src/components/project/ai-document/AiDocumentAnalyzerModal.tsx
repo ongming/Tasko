@@ -206,9 +206,9 @@ export const AiDocumentAnalyzerModal: React.FC<AiDocumentAnalyzerModalProps> = (
       aria-modal="true"
       aria-labelledby="ai-doc-modal-title"
     >
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/80 w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header Modal */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-gradient-to-r from-indigo-50/70 via-white to-white">
+        <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3 bg-white">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
               <Sparkles className="w-4 h-4" />

@@ -264,7 +264,7 @@ export const ProfileSecurityTab: React.FC = () => {
                   className="w-20 h-20 rounded-2xl object-cover ring-2 ring-white shadow-xs"
                 />
               ) : (
-                <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white font-bold text-xl flex items-center justify-center ring-2 ring-white shadow-xs">
+                <div className="w-20 h-20 rounded-2xl bg-indigo-600 text-white font-bold text-xl flex items-center justify-center ring-2 ring-white shadow-xs">
                   {getInitials(user?.full_name || user?.fullName)}
                 </div>
               )}

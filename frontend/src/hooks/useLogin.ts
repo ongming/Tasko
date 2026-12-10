@@ -20,8 +20,8 @@ export function useLogin() {
   const [resendStatus, setResendStatus] = useState<FormStatus>('idle')
   const [resendMessage, setResendMessage] = useState<string | null>(null)
 
-  // Địa chỉ trang đích cần quay về sau khi đăng nhập (mặc định /workspace/board)
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/workspace/board'
+  // Địa chỉ trang đích cần quay về sau khi đăng nhập (mặc định /workspace)
+  const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/workspace'
 
   const handleLogin = async (email: string, password: string) => {
     try {

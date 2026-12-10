@@ -149,7 +149,7 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
                     ? 'Cần ít nhất 1 công việc trong Sprint để bắt đầu.'
                     : 'Bắt đầu Sprint này'
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
             >
               <Play className="w-3 h-3 fill-current" />
               <span>Bắt đầu Sprint</span>

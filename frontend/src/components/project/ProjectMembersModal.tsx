@@ -301,7 +301,7 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
       aria-modal="true"
       aria-labelledby="project-members-modal-title"
     >
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header Modal */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/60">
           <div className="flex items-center gap-2.5">
@@ -755,7 +755,7 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
       {/* ========================================================= */}
       {transferTarget && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 animate-in zoom-in-95 duration-100">
+          <div className="bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200 max-w-md w-full p-5 space-y-4 animate-in zoom-in-95 duration-100">
             <div className="flex items-center gap-3 text-amber-600">
               <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5 text-amber-600" />
@@ -811,7 +811,7 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
       {/* ========================================================= */}
       {deleteTarget && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 animate-in zoom-in-95 duration-100">
+          <div className="bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200 max-w-md w-full p-5 space-y-4 animate-in zoom-in-95 duration-100">
             <div className="flex items-center gap-3 text-rose-600">
               <div className="w-9 h-9 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5 text-rose-600" />

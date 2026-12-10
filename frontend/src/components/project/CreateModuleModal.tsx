@@ -71,7 +71,7 @@ export const CreateModuleModal: React.FC<CreateModuleModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-white rounded-xl border border-slate-200/80 shadow-2xl overflow-hidden"
+        className="w-full max-w-md bg-white rounded-xl border border-slate-200/80 shadow-xl shadow-slate-900/10 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">

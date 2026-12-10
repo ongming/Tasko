@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react'
-import { Outlet, useSearchParams, useParams } from 'react-router-dom'
+import { Outlet, useSearchParams, useParams, Navigate } from 'react-router-dom'
 import { Star, Share2 } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import ProjectTabBar from '@/components/project/ProjectTabBar'
 import { ProjectMembersModal } from '@/components/project/ProjectMembersModal'
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { useAuthStore } from '@/stores/authStore'
 import { projectService, type StarredProjectItem } from '@/services/projectService'
 import type { Project } from '@/types/workspace'
@@ -18,7 +19,7 @@ export function ProjectLayout() {
   const { user } = useAuthStore()
 
   // Tải chi tiết Dự án sử dụng useQuery để tự động đồng bộ khi cập nhật settings.views
-  const { data: project = null } = useQuery<Project | null>({
+  const { data: project = null, isLoading: isLoadingProject } = useQuery<Project | null>({
     queryKey: ['project', projectParam],
     queryFn: async () => {
       if (!projectParam) return null
@@ -103,9 +104,13 @@ export function ProjectLayout() {
     enabled: !!project?.id,
   })
 
+  if (!projectParam) {
+    return <Navigate to="/workspace" replace />
+  }
+
   const userInitials = user?.full_name ? user.full_name.slice(0, 2).toUpperCase() : 'U'
-  const displayName = project?.name || 'Website Redesign'
-  const displayKey = project?.key || 'WR-2024'
+  const displayName = project?.name || (isLoadingProject ? 'Đang tải...' : 'Không tìm thấy dự án')
+  const displayKey = project?.key || ''
 
   return (
     <div className="flex flex-col h-full w-full">
@@ -131,9 +136,11 @@ export function ProjectLayout() {
                 }`}
               />
             </button>
-            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-mono text-[11px] font-semibold tracking-wider">
-              {displayKey}
-            </span>
+            {displayKey && (
+              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-mono text-[11px] font-semibold tracking-wider">
+                {displayKey}
+              </span>
+            )}
           </div>
 
           {/* Danh sách thành viên & nút Chia sẻ (Chuẩn Linear secondary action) */}
@@ -149,25 +156,15 @@ export function ProjectLayout() {
             >
               {members.length > 0 ? (
                 <>
-                  {members.slice(0, 4).map((m) =>
-                    m.user.avatarUrl ? (
-                      <img
-                        key={m.id}
-                        src={m.user.avatarUrl}
-                        alt={m.user.fullName}
-                        className="w-7 h-7 rounded-full object-cover ring-2 ring-white shadow-2xs"
-                        title={`${m.user.fullName} (${m.role.name})`}
-                      />
-                    ) : (
-                      <div
-                        key={m.id}
-                        className="w-7 h-7 rounded-full bg-indigo-600 text-white font-semibold text-xs flex items-center justify-center ring-2 ring-white shadow-2xs"
-                        title={`${m.user.fullName} (${m.role.name})`}
-                      >
-                        {m.user.fullName ? m.user.fullName.slice(0, 2).toUpperCase() : 'U'}
-                      </div>
-                    ),
-                  )}
+                  {members.slice(0, 4).map((m) => (
+                    <UserAvatar
+                      key={m.id}
+                      src={m.user.avatarUrl}
+                      name={m.user.fullName}
+                      className="w-7 h-7 ring-2 ring-white shadow-2xs"
+                      fallbackClassName="bg-indigo-600 text-white font-semibold text-xs"
+                    />
+                  ))}
                   {members.length > 4 && (
                     <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px] flex items-center justify-center ring-2 ring-white shadow-2xs">
                       +{members.length - 4}

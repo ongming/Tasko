@@ -399,7 +399,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs flex justify-end animate-in fade-in duration-150"
     >
       <div
-        className="w-full max-w-4xl bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-200"
+        className="w-full max-w-4xl bg-white h-full shadow-xl shadow-slate-900/10 flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 1. Header Drawer */}
@@ -913,6 +913,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   taskId={task.id}
                   isViewer={isViewer}
                   canModerateComments={canModerateComments}
+                  members={members}
                 />
               )}
             </div>

@@ -8,7 +8,7 @@ interface GuestRouteProps {
 
 /**
  * Ngăn chặn người dùng đã đăng nhập truy cập lại các trang /login, /register
- * Nếu đã đăng nhập -> Chuyển hướng thẳng vào /workspace/board
+ * Nếu đã đăng nhập -> Chuyển hướng thẳng vào /workspace
  */
 export function GuestRoute({ children }: GuestRouteProps) {
   const { isAuthenticated, isLoading } = useAuthStore()
@@ -19,7 +19,7 @@ export function GuestRoute({ children }: GuestRouteProps) {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/workspace/board" replace />
+    return <Navigate to="/workspace" replace />
   }
 
   return children ? <>{children}</> : <Outlet />

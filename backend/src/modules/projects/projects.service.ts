@@ -204,14 +204,14 @@ export class ProjectsService {
     userId: string,
     project: Project,
     requiredPermissions: string[],
-  ): Promise<WorkspaceMember> {
+  ): Promise<WorkspaceMember | null> {
     if (this.projectAccessResolver) {
       const ctx = await this.projectAccessResolver.assertProjectAccess(
         userId,
         project,
         requiredPermissions,
       );
-      return ctx.workspaceAccess.member;
+      return ctx.workspaceAccess?.member ?? null;
     }
 
     const wsMember = await this.workspaceMemberRepository.findOne({
@@ -553,14 +553,24 @@ export class ProjectsService {
   async findAllByWorkspace(userId: string, workspaceId?: string): Promise<ProjectResponseDto[]> {
     if (workspaceId) {
       let isAdmin = false;
+      let isProjectOnlyGuest = false;
       if (this.projectAccessResolver) {
-        const wsAccess = await this.projectAccessResolver.assertWorkspacePermission(
-          userId,
-          workspaceId,
-          ['WORKSPACE_PROJECT_VIEW'],
-        );
-        isAdmin = wsAccess.isWorkspaceAdmin;
-        workspaceId = wsAccess.workspaceId;
+        const resolvedWsId = await this.projectAccessResolver.resolveWorkspaceId(workspaceId);
+        if (!resolvedWsId) {
+          throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
+        }
+        workspaceId = resolvedWsId;
+        const wsAccess = await this.projectAccessResolver.getWorkspaceAccess(userId, resolvedWsId);
+        if (wsAccess) {
+          if (!wsAccess.isWorkspaceAdmin && !wsAccess.permissions.has('WORKSPACE_PROJECT_VIEW')) {
+            throw new ForbiddenException(
+              'Bạn không có quyền thực hiện thao tác này trên không gian làm việc!',
+            );
+          }
+          isAdmin = wsAccess.isWorkspaceAdmin;
+        } else {
+          isProjectOnlyGuest = true;
+        }
       } else {
         const member = await this.workspaceMemberRepository.findOne({
           where: { workspace_id: workspaceId, user_id: userId },
@@ -573,9 +583,10 @@ export class ProjectsService {
           },
         });
         if (!member) {
-          throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
+          isProjectOnlyGuest = true;
+        } else {
+          isAdmin = this.isWorkspaceAdminMember(member);
         }
-        isAdmin = this.isWorkspaceAdminMember(member);
       }
 
       const projects = await this.projectRepository.find({
@@ -591,9 +602,13 @@ export class ProjectsService {
         where: { user_id: userId },
       });
       const memberProjectIds = new Set((projectMemberships || []).map((pm) => pm.project_id));
-      return (projects || [])
-        .filter((p) => memberProjectIds.has(p.id))
-        .map((p) => this.mapToResponse(p));
+      const visibleProjects = (projects || []).filter((p) => memberProjectIds.has(p.id));
+
+      if (isProjectOnlyGuest && visibleProjects.length === 0) {
+        throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
+      }
+
+      return visibleProjects.map((p) => this.mapToResponse(p));
     }
 
     if (this.projectAccessResolver) {
@@ -758,16 +773,6 @@ export class ProjectsService {
 
     if (!targetUser) {
       throw new NotFoundException('Người dùng không tồn tại trong hệ thống!');
-    }
-
-    // Chặn leo thang quyền: CHỈ cho phép thêm người dùng đã thuộc Không gian làm việc cha
-    const wsMember = await this.workspaceMemberRepository.findOne({
-      where: { workspace_id: project.workspace_id, user_id: targetUser.id },
-    });
-    if (!wsMember) {
-      throw new BadRequestException(
-        'Người dùng chưa là thành viên của không gian làm việc này. Vui lòng yêu cầu Quản trị viên thêm họ vào không gian làm việc trước!',
-      );
     }
 
     const existing = await this.projectMemberRepository.findOne({
@@ -2037,7 +2042,7 @@ export class ProjectsService {
   private async resolveUserProjectAccess(
     project: Project,
     userId: string,
-    wsMember: WorkspaceMember,
+    wsMember: WorkspaceMember | null,
   ): Promise<{
     currentUserRole?: 'WORKSPACE_ADMIN' | 'OWNER' | 'MEMBER' | 'VIEWER';
     currentUserPermissions?: string[];
@@ -2056,10 +2061,12 @@ export class ProjectsService {
       VIEWER: ['PROJECT_VIEW_ONLY'],
     };
 
-    const isWsOwner = wsMember.role === WorkspaceRole.OWNER;
-    const isWsAdminRole = wsMember.roleEntity?.name?.toUpperCase() === 'ADMIN';
-    const hasWsAdminPerm = wsMember.roleEntity?.rolePermissions?.some(
-      (rp) => rp.permission?.code === 'WORKSPACE_ADMIN',
+    const isWsOwner = wsMember?.role === WorkspaceRole.OWNER;
+    const isWsAdminRole = wsMember?.roleEntity?.name?.toUpperCase() === 'ADMIN';
+    const hasWsAdminPerm = Boolean(
+      wsMember?.roleEntity?.rolePermissions?.some(
+        (rp) => rp.permission?.code === 'WORKSPACE_ADMIN',
+      ),
     );
     if (isWsOwner || isWsAdminRole || hasWsAdminPerm) {
       return {

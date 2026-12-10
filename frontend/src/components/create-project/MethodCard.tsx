@@ -152,7 +152,7 @@ export const MethodCard: React.FC<MethodCardProps> = ({ method, onSelect }) => {
       <div className="p-5 flex-1 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+            <h3 className="text-base font-bold text-slate-950 transition-colors">
               {method.title}
             </h3>
             <span

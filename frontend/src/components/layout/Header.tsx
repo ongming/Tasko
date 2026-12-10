@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import Logo from '@/components/Logo'
-import { ChevronDown, ArrowRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 
 export function Header() {
@@ -15,30 +15,25 @@ export function Header() {
     return (words[words.length - 2][0] + words[words.length - 1][0]).toUpperCase()
   }
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-slate-100/80 transition-all duration-200 shadow-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-xs border-b border-slate-200/80 transition-colors">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand Logo & Navigation Menu */}
         <div className="flex items-center gap-10">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <Logo className="w-9 h-9 group-hover:scale-105 transition-transform" />
-            <span className="text-2xl font-bold tracking-tight text-slate-900">Tasko</span>
+            <Logo className="w-8 h-8" />
+            <span className="text-xl font-bold tracking-tight text-slate-950">Tasko</span>
           </Link>
 
           {/* Primary Navigation Links */}
-          <nav className="hidden md:flex items-center gap-7 text-[15px] font-medium text-slate-600">
-            <a href="#features" className="hover:text-indigo-600 transition-colors inline-flex items-center gap-1.5">
-              <span>Phương pháp</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+            <a href="#features" className="hover:text-slate-950 transition-colors">
+              Tính năng
             </a>
-            <a href="#methodology" className="hover:text-indigo-600 transition-colors inline-flex items-center gap-1.5">
-              <span>Mẫu</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            <a href="#methodology" className="hover:text-slate-950 transition-colors">
+              Phương pháp
             </a>
-            <a href="#pricing" className="hover:text-indigo-600 transition-colors">
-              Gói sử dụng
-            </a>
-            <a href="#demo" className="hover:text-indigo-600 transition-colors">
-              Hướng dẫn
+            <a href="#team" className="hover:text-slate-950 transition-colors">
+              Đội ngũ
             </a>
           </nav>
         </div>

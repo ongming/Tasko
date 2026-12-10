@@ -34,7 +34,7 @@ export const CreateSprintModal: React.FC<CreateSprintModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+      <div className="bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200 max-w-md w-full p-5 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
             {isEditing ? 'Chỉnh sửa Sprint' : 'Tạo Sprint mới'}

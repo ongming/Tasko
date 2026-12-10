@@ -40,7 +40,7 @@ export interface WorkspaceAccessContext {
 
 export interface ProjectAccessContext {
   project: Project;
-  workspaceAccess: WorkspaceAccessContext;
+  workspaceAccess: WorkspaceAccessContext | null;
   projectMember: ProjectMember | null;
   isWorkspaceAdmin: boolean;
   permissions: Set<string>;
@@ -294,21 +294,29 @@ export class ProjectAccessResolver {
     }
 
     const memberProjectIds = new Set<string>();
-    if (restrictedWorkspaceIds.length > 0) {
-      const projectMemberships = await this.projectMemberRepository.find({
-        where: { user_id: userId },
-        relations: { project: true },
-      });
+    const projectMemberships = await this.projectMemberRepository.find({
+      where: { user_id: userId },
+      relations: { project: true },
+    });
 
-      const restrictedSet = new Set(restrictedWorkspaceIds);
-      for (const pm of projectMemberships) {
-        if (
-          pm.project &&
-          !pm.project.deleted_at &&
-          restrictedSet.has(pm.project.workspace_id)
-        ) {
-          memberProjectIds.add(pm.project.id);
-        }
+    const targetWsSet =
+      targetWorkspaceIds && targetWorkspaceIds.length > 0
+        ? new Set(targetWorkspaceIds)
+        : null;
+    const seenWorkspaceIds = new Set(workspaceIds);
+
+    for (const pm of projectMemberships) {
+      if (!pm.project || pm.project.deleted_at) {
+        continue;
+      }
+      const wsId = pm.project.workspace_id;
+      if (targetWsSet && !targetWsSet.has(wsId)) {
+        continue;
+      }
+      memberProjectIds.add(pm.project.id);
+      if (!seenWorkspaceIds.has(wsId)) {
+        seenWorkspaceIds.add(wsId);
+        workspaceIds.push(wsId);
       }
     }
 
@@ -396,16 +404,11 @@ export class ProjectAccessResolver {
     project: Project,
     requiredPermissions: string[],
   ): Promise<ProjectAccessContext> {
-    // 1. BẮT BUỘC phải đang là thành viên Workspace cha (đóng triệt để lỗ hổng Zombie Access)
+    // 1. Kiểm tra quyền cấp Workspace (nếu user là thành viên Workspace cha)
     const workspaceAccess = await this.getWorkspaceAccess(userId, project.workspace_id);
-    if (!workspaceAccess) {
-      throw new ForbiddenException(
-        'Bạn không phải là thành viên của không gian làm việc chứa dự án này!',
-      );
-    }
 
     // 2. Workspace OWNER / WORKSPACE_ADMIN có toàn quyền trên mọi dự án thuộc Workspace
-    if (workspaceAccess.isWorkspaceAdmin) {
+    if (workspaceAccess?.isWorkspaceAdmin) {
       return {
         project,
         workspaceAccess,
@@ -415,7 +418,7 @@ export class ProjectAccessResolver {
       };
     }
 
-    // 3. Chính sách Project Private theo thành viên: bắt buộc tồn tại bản ghi ProjectMember
+    // 3. Cho phép thành viên trực tiếp của Project (kể cả khách không thuộc Workspace cha)
     const projectMember = await this.projectMemberRepository.findOne({
       where: { project_id: project.id, user_id: userId },
       relations: {
@@ -441,7 +444,7 @@ export class ProjectAccessResolver {
 
     return {
       project,
-      workspaceAccess,
+      workspaceAccess: workspaceAccess ?? null,
       projectMember,
       isWorkspaceAdmin: false,
       permissions,

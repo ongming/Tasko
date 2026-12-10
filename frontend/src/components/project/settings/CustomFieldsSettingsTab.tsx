@@ -171,7 +171,7 @@ export const CustomFieldsSettingsTab: React.FC<CustomFieldsSettingsTabProps> = (
       {/* Modal Thêm / Sửa Custom Field */}
       {isCustomFieldModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+          <div className="bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200 max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-900">
                 {editingCustomField ? 'Chỉnh sửa trường tùy chỉnh' : 'Thêm trường tùy chỉnh mới'}

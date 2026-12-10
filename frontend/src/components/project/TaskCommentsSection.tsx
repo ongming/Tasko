@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   MessageSquare,
@@ -14,13 +14,53 @@ import { commentService } from '@/services/commentService'
 import { useAuthStore } from '@/stores/authStore'
 import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import { mergeUniqueById, normalizePaginatedPayload } from '@/types/api'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import type { TaskCommentItem } from '@/types/collaboration'
+
+export interface CommentMentionMember {
+  id?: string
+  userId?: string
+  user?: {
+    id?: string
+    fullName?: string
+    email?: string
+    avatarUrl?: string | null
+  }
+}
 
 export interface TaskCommentsSectionProps {
   projectId: string
   taskId: string
   isViewer?: boolean
   canModerateComments?: boolean
+  members?: CommentMentionMember[]
+}
+
+function escapeRegExp(val: string): string {
+  return val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function renderCommentWithMentions(content: string, memberNames: string[]): React.ReactNode {
+  const uniqueNames = Array.from(new Set(memberNames.filter(Boolean))).sort(
+    (a, b) => b.length - a.length,
+  )
+  if (uniqueNames.length === 0) {
+    return content
+  }
+  const pattern = new RegExp(`(@(?:${uniqueNames.map(escapeRegExp).join('|')}))(?=\\s|$|[.,!?:;])`, 'g')
+  const parts = content.split(pattern)
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <span
+        key={idx}
+        className="font-semibold text-indigo-700 bg-indigo-50 px-1 py-0.5 rounded"
+      >
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    ),
+  )
 }
 
 function formatCommentTime(isoDate: string): string {
@@ -47,11 +87,20 @@ export const TaskCommentsSection: React.FC<TaskCommentsSectionProps> = ({
   taskId,
   isViewer = false,
   canModerateComments = false,
+  members = [],
 }) => {
   const currentUser = useAuthStore((s) => s.user)
   const queryClient = useQueryClient()
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const [newContent, setNewContent] = useState('')
+  const [mentionQuery, setMentionQuery] = useState<{
+    query: string
+    startIndex: number
+    endIndex: number
+  } | null>(null)
+  const [activeMentionIndex, setActiveMentionIndex] = useState(0)
+  const [selectedMentions, setSelectedMentions] = useState<Record<string, string>>({})
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
   const [editingContent, setEditingContent] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -121,11 +170,56 @@ export const TaskCommentsSection: React.FC<TaskCommentsSectionProps> = ({
     }
   }
 
+  const mentionCandidates = useMemo(() => {
+    const seen = new Set<string>()
+    return members
+      .map((m) => {
+        const id = m.userId || m.user?.id || m.id || ''
+        const fullName = (m.user?.fullName || m.user?.email || '').trim()
+        return {
+          id,
+          fullName,
+          email: m.user?.email || '',
+          avatarUrl: m.user?.avatarUrl ?? null,
+        }
+      })
+      .filter((m) => {
+        if (!m.id || !m.fullName || m.id === currentUser?.id || seen.has(m.id)) return false
+        seen.add(m.id)
+        return true
+      })
+  }, [members, currentUser?.id])
+
+  const filteredMentions = useMemo(() => {
+    if (!mentionQuery) return []
+    const q = mentionQuery.query.toLowerCase()
+    return mentionCandidates
+      .filter(
+        (m) =>
+          m.fullName.toLowerCase().includes(q) || m.email.toLowerCase().includes(q),
+      )
+      .slice(0, 6)
+  }, [mentionCandidates, mentionQuery])
+
   const createMutation = useMutation({
-    mutationFn: (content: string) =>
-      commentService.createComment(projectId, taskId, { content }),
+    mutationFn: ({
+      content,
+      mentionedUserIds,
+    }: {
+      content: string
+      mentionedUserIds?: string[]
+    }) =>
+      commentService.createComment(
+        projectId,
+        taskId,
+        mentionedUserIds && mentionedUserIds.length > 0
+          ? { content, mentionedUserIds }
+          : { content },
+      ),
     onSuccess: async () => {
       setNewContent('')
+      setSelectedMentions({})
+      setMentionQuery(null)
       setActionError(null)
       await queryClient.invalidateQueries({ queryKey })
     },
@@ -161,11 +255,39 @@ export const TaskCommentsSection: React.FC<TaskCommentsSectionProps> = ({
     },
   })
 
+  const handleInsertMention = (member: { id: string; fullName: string }) => {
+    if (!mentionQuery) return
+    const before = newContent.slice(0, mentionQuery.startIndex)
+    const after = newContent.slice(mentionQuery.endIndex)
+    const inserted = `@${member.fullName} `
+    const nextValue = `${before}${inserted}${after}`
+    setNewContent(nextValue)
+    setSelectedMentions((prev) => ({ ...prev, [member.fullName]: member.id }))
+    setMentionQuery(null)
+    setActiveMentionIndex(0)
+
+    const nextCaret = before.length + inserted.length
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (el) {
+        el.focus()
+        el.setSelectionRange(nextCaret, nextCaret)
+      }
+    })
+  }
+
   const handleSubmitNew = (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     const trimmed = newContent.trim()
     if (!trimmed || createMutation.isPending) return
-    createMutation.mutate(trimmed)
+    const mentionedUserIds = Array.from(
+      new Set(
+        Object.entries(selectedMentions)
+          .filter(([name]) => trimmed.includes(`@${name}`))
+          .map(([, id]) => id),
+      ),
+    )
+    createMutation.mutate({ content: trimmed, mentionedUserIds })
   }
 
   const handleStartEdit = (comment: TaskCommentItem) => {
@@ -205,20 +327,105 @@ export const TaskCommentsSection: React.FC<TaskCommentsSectionProps> = ({
 
       {/* Phương án 1: Khung nhập bình luận mới đặt ở trên đầu (ẩn với VIEWER) */}
       {!isViewer && (
-        <form onSubmit={handleSubmitNew} className="space-y-2 pt-1">
+        <form onSubmit={handleSubmitNew} className="space-y-2 pt-1 relative">
           <textarea
+            ref={textareaRef}
             rows={3}
             value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value
+              setNewContent(val)
+              if (mentionCandidates.length === 0) {
+                setMentionQuery(null)
+                return
+              }
+              const caret = e.target.selectionStart ?? val.length
+              const beforeCaret = val.slice(0, caret)
+              const match = beforeCaret.match(/(?:^|\s)@([^\s@\n]*)$/)
+              if (match) {
+                const startIndex = caret - match[1].length - 1
+                setMentionQuery({
+                  query: match[1],
+                  startIndex,
+                  endIndex: caret,
+                })
+                setActiveMentionIndex(0)
+              } else {
+                setMentionQuery(null)
+              }
+            }}
             onKeyDown={(e) => {
+              if (mentionQuery && filteredMentions.length > 0) {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  setActiveMentionIndex((prev) => (prev + 1) % filteredMentions.length)
+                  return
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  setActiveMentionIndex(
+                    (prev) => (prev - 1 + filteredMentions.length) % filteredMentions.length,
+                  )
+                  return
+                }
+                if (e.key === 'Enter' || e.key === 'Tab') {
+                  e.preventDefault()
+                  handleInsertMention(filteredMentions[activeMentionIndex] ?? filteredMentions[0])
+                  return
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setMentionQuery(null)
+                  return
+                }
+              }
               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault()
                 handleSubmitNew()
               }
             }}
-            placeholder="Viết bình luận... (Nhấn Ctrl+Enter để gửi nhanh)"
+            placeholder="Viết bình luận... Gõ @ để nhắc thành viên (Ctrl+Enter để gửi)"
             className="w-full text-xs p-3 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-slate-800 resize-y transition-colors"
           />
+
+          {mentionQuery && filteredMentions.length > 0 && (
+            <div
+              role="listbox"
+              aria-label="Gợi ý thành viên nhắc đến"
+              className="w-full bg-white border border-slate-200/80 rounded-xl shadow-lg shadow-slate-900/5 p-1 max-h-44 overflow-y-auto z-20"
+            >
+              {filteredMentions.map((member, idx) => (
+                <button
+                  key={member.id}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === activeMentionIndex}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    handleInsertMention(member)
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                    idx === activeMentionIndex
+                      ? 'bg-indigo-50 text-indigo-900'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <UserAvatar
+                    src={member.avatarUrl}
+                    name={member.fullName}
+                    className="w-5 h-5"
+                    fallbackClassName="bg-indigo-600 text-white text-[9px] font-bold"
+                  />
+                  <span className="font-semibold truncate">{member.fullName}</span>
+                  {member.email && (
+                    <span className="text-[11px] text-slate-400 truncate ml-auto">
+                      {member.email}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-slate-400">
               Ctrl + Enter để gửi nhanh
@@ -423,7 +630,10 @@ export const TaskCommentsSection: React.FC<TaskCommentsSectionProps> = ({
                   </div>
                 ) : (
                   <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words pl-8">
-                    {comment.content}
+                    {renderCommentWithMentions(
+                      comment.content,
+                      mentionCandidates.map((m) => m.fullName),
+                    )}
                   </p>
                 )}
               </div>

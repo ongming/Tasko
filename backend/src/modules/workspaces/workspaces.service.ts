@@ -171,7 +171,24 @@ export class WorkspacesService {
     });
 
     const countMap = new Map<string, number>();
-    const wsIds = memberships.map((m) => m.workspace.id);
+    const memberWsIds = new Set(memberships.map((m) => m.workspace.id));
+    const guestWorkspacesMap = new Map<string, Workspace>();
+
+    const projectMemberRepo = this.dataSource?.getRepository?.(ProjectMember);
+    if (projectMemberRepo) {
+      const projMemberships = await projectMemberRepo.find({
+        where: { user_id: userId },
+        relations: { project: { workspace: true } },
+      });
+      for (const pm of projMemberships || []) {
+        const ws = pm.project?.workspace;
+        if (pm.project && !pm.project.deleted_at && ws && !memberWsIds.has(ws.id)) {
+          guestWorkspacesMap.set(ws.id, ws);
+        }
+      }
+    }
+
+    const wsIds = [...memberWsIds, ...guestWorkspacesMap.keys()];
     if (wsIds.length > 0 && typeof this.memberRepo.createQueryBuilder === 'function') {
       const rows = await this.memberRepo
         .createQueryBuilder('wm')
@@ -185,18 +202,32 @@ export class WorkspacesService {
       }
     }
 
-    return memberships.map((m) => ({
-      id: m.workspace.id,
-      name: m.workspace.name,
-      slug: m.workspace.slug,
-      description: m.workspace.description,
-      role: m.role,
-      permissions: this.resolveMemberPermissions(m),
-      ownerId: m.workspace.owner_id,
-      memberCount: countMap.get(m.workspace.id) ?? 1,
-      createdAt: m.workspace.created_at,
-      updatedAt: m.workspace.updated_at,
-    }));
+    return [
+      ...memberships.map((m) => ({
+        id: m.workspace.id,
+        name: m.workspace.name,
+        slug: m.workspace.slug,
+        description: m.workspace.description,
+        role: m.role,
+        permissions: this.resolveMemberPermissions(m),
+        ownerId: m.workspace.owner_id,
+        memberCount: countMap.get(m.workspace.id) ?? 1,
+        createdAt: m.workspace.created_at,
+        updatedAt: m.workspace.updated_at,
+      })),
+      ...Array.from(guestWorkspacesMap.values()).map((ws) => ({
+        id: ws.id,
+        name: ws.name,
+        slug: ws.slug,
+        description: ws.description,
+        role: WorkspaceRole.MEMBER,
+        permissions: ['WORKSPACE_PROJECT_VIEW'],
+        ownerId: ws.owner_id,
+        memberCount: countMap.get(ws.id) ?? 1,
+        createdAt: ws.created_at,
+        updatedAt: ws.updated_at,
+      })),
+    ];
   }
 
   /**
@@ -218,16 +249,13 @@ export class WorkspacesService {
         },
       },
     });
-    const wsIds = memberships.map((m) => m.workspace_id);
-    if (wsIds.length === 0) {
-      return { projects: [], tasks: [], members: [] };
-    }
-
+    let wsIds = memberships.map((m) => m.workspace_id);
     const fullAccessWsIds: string[] = [];
     let memberProjectIds: string[] = [];
 
     if (this.projectAccessResolver) {
-      const scope = await this.projectAccessResolver.getAccessibleProjectScope(userId, wsIds);
+      const scope = await this.projectAccessResolver.getAccessibleProjectScope(userId);
+      wsIds = scope.workspaceIds;
       fullAccessWsIds.push(...Array.from(scope.fullAccessWorkspaceIds));
       memberProjectIds = Array.from(scope.memberProjectIds);
     } else {
@@ -242,6 +270,10 @@ export class WorkspacesService {
           fullAccessWsIds.push(m.workspace_id);
         }
       }
+    }
+
+    if (wsIds.length === 0) {
+      return { projects: [], tasks: [], members: [] };
     }
 
     const canQueryProjects = fullAccessWsIds.length > 0 || memberProjectIds.length > 0;
@@ -508,7 +540,37 @@ export class WorkspacesService {
     });
 
     if (!membership) {
-      throw new ForbiddenException('Bạn không có quyền truy cập vào không gian làm việc này');
+      const projectMemberRepo = this.dataSource?.getRepository?.(ProjectMember);
+      const guestProjectMemberships = projectMemberRepo
+        ? await projectMemberRepo.find({
+            where: { user_id: userId },
+            relations: { project: true },
+          })
+        : [];
+      const hasDirectProjectAccess = (guestProjectMemberships || []).some(
+        (pm) => pm.project && !pm.project.deleted_at && pm.project.workspace_id === workspace.id,
+      );
+
+      if (!hasDirectProjectAccess) {
+        throw new ForbiddenException('Bạn không có quyền truy cập vào không gian làm việc này');
+      }
+
+      const memberCount = await this.memberRepo.count({
+        where: { workspace_id: workspace.id },
+      });
+
+      return {
+        id: workspace.id,
+        name: workspace.name,
+        slug: workspace.slug,
+        description: workspace.description,
+        role: WorkspaceRole.MEMBER,
+        permissions: ['WORKSPACE_PROJECT_VIEW'],
+        ownerId: workspace.owner_id,
+        memberCount: memberCount || 1,
+        createdAt: workspace.created_at,
+        updatedAt: workspace.updated_at,
+      };
     }
 
     const memberCount = await this.memberRepo.count({

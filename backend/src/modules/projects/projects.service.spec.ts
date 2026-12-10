@@ -581,17 +581,16 @@ describe('ProjectsService - Unit Tests', () => {
       expect(projectMemberRepo.save).toHaveBeenCalled();
     });
 
-    it('addProjectMember: chặn thêm người dùng chưa thuộc Workspace (chống leo thang quyền)', async () => {
+    it('addProjectMember: cho phép thêm trực tiếp người dùng chưa thuộc Workspace vào dự án', async () => {
       vi.mocked(projectRepo.findOne!).mockResolvedValue({ id: projId, workspace_id: mockWorkspaceId } as Project);
-      vi.mocked(roleRepo.findOne!).mockResolvedValue({ id: roleId, name: 'MEMBER', scope: RoleScope.PROJECT } as Role);
+      vi.mocked(roleRepo.findOne!).mockResolvedValue({ id: roleId, name: 'VIEWER', scope: RoleScope.PROJECT } as Role);
       vi.mocked(userRepo.findOne!).mockResolvedValue({ id: targetUserId, email: 'outsider@example.com' } as User);
-      vi.mocked(memberRepo.findOne!).mockResolvedValue(null); // Chưa thuộc workspace!
+      vi.mocked(projectMemberRepo.findOne!).mockResolvedValue(null); // Chưa thuộc project
 
-      await expect(
-        service.addProjectMember(projId, { userId: targetUserId, roleId }),
-      ).rejects.toThrow(BadRequestException);
+      const res = await service.addProjectMember(projId, { userId: targetUserId, roleId });
+      expect(res.userId).toBe(targetUserId);
       expect(memberRepo.save).not.toHaveBeenCalled();
-      expect(projectMemberRepo.save).not.toHaveBeenCalled();
+      expect(projectMemberRepo.save).toHaveBeenCalled();
     });
 
     it('updateProjectMemberRole: chặn đổi sang role OWNER qua API này', async () => {

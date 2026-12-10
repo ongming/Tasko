@@ -374,7 +374,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
       {/* Modal Xác nhận xóa dự án */}
       {isDeleteModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+          <div className="bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200 max-w-md w-full p-5 space-y-4">
             <div className="flex items-center gap-3 text-rose-600">
               <div className="w-9 h-9 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5 text-rose-600" />

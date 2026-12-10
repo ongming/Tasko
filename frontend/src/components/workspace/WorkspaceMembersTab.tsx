@@ -456,7 +456,7 @@ export function WorkspaceMembersTab({ workspace, canManage }: WorkspaceMembersTa
                         className="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-slate-200 shadow-2xs"
                       />
                     ) : (
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs select-none">
+                      <div className="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs select-none">
                         {initials}
                       </div>
                     )}
@@ -538,7 +538,7 @@ export function WorkspaceMembersTab({ workspace, canManage }: WorkspaceMembersTa
       {/* Modal xác nhận xóa thành viên */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl shadow-slate-900/10 max-w-md w-full p-6 space-y-4 animate-in zoom-in-95 duration-150">
             <div className="w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center">
               <Trash2 className="w-5 h-5" />
             </div>

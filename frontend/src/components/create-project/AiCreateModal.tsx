@@ -38,7 +38,7 @@ export const AiCreateModal: React.FC<AiCreateModalProps> = ({
       className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-150"
     >
       <div
-        className="bg-white w-full max-w-lg rounded-xl shadow-2xl border border-slate-200/90 p-6 flex flex-col gap-5 animate-in zoom-in-95 duration-150 text-left"
+        className="bg-white w-full max-w-lg rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200/90 p-6 flex flex-col gap-5 animate-in zoom-in-95 duration-150 text-left"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Modal AI */}

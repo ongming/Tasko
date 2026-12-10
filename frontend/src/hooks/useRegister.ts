@@ -78,7 +78,7 @@ export function useRegister() {
         })
 
         setAuth(result.user, result.accessToken)
-        navigate('/workspace/board', { replace: true })
+        navigate('/workspace', { replace: true })
       } catch (err: unknown) {
         setStatus('error')
         if (err instanceof ApiError) {

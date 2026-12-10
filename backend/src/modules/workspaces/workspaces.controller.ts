@@ -76,7 +76,6 @@ export class WorkspacesController {
    * GET /api/v1/workspaces/:slug - Lấy thông tin chi tiết workspace theo slug
    */
   @Get(':slug')
-  @RequirePermission('WORKSPACE_PROJECT_VIEW')
   async findOne(
     @CurrentUser('id') userId: string,
     @Param('slug') slug: string,
