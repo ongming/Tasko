@@ -1,15 +1,19 @@
 export type TaskPriority = 'high' | 'medium' | 'low'
 
-export type TaskCategory = 'today' | 'in_progress' | 'overdue' | 'completed'
+export type TaskCategory = 'today' | 'in_progress' | 'overdue' | 'upcoming' | 'completed'
 
 export interface OverviewStats {
   activeProjects: {
     count: number
+    scrumCount?: number
+    kanbanCount?: number
+    scrumbanCount?: number
     detail: string
     methodLabel: string
   }
   tasksToday: {
     count: number
+    dueTodayCount?: number
     highPriorityCount: number
     overdueCount: number
   }
@@ -22,6 +26,7 @@ export interface OverviewStats {
     totalTasks?: number
     daysLeft: number | null
     hasActiveSprint: boolean
+    activeSprintCount?: number
   }
   workspaceMembers: {
     count: number
@@ -89,6 +94,19 @@ export interface TeamMemberStatus {
   role: string
   initials: string
   bg: string
+}
+
+export interface WorkspaceOverviewResponse {
+  workspace: {
+    id: string
+    name: string
+    slug: string
+  }
+  stats: OverviewStats
+  projects: ProjectSummary[]
+  myTasks: MyTaskItem[]
+  velocity: DailyVelocity[]
+  teamMembers: TeamMemberStatus[]
 }
 
 export interface NewTaskPayload {

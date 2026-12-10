@@ -100,4 +100,53 @@ describe('ControlBoardView - Component Tests', () => {
       expect(screen.getAllByText('5 / 13 SP').length).toBeGreaterThan(0)
     })
   })
+
+  it('hiển thị đúng Story Points toàn dự án khi Scrum chưa có Sprint nào đang chạy', async () => {
+    vi.mocked(projectService.getProjectById).mockResolvedValue({
+      id: 'proj-2',
+      name: 'Scrum Idle',
+      key: 'SID',
+      methodology: 'SCRUM',
+      settings: { method_id: 'scrum' },
+    } as any)
+    vi.mocked(sprintService.getSprints).mockResolvedValue([
+      { id: 'sp-plan', name: 'Sprint 1', status: 'PLANNED', totalPoints: 11, completedPoints: 0 },
+    ] as any)
+    vi.mocked(taskService.getProjectTasks).mockResolvedValue([
+      {
+        id: 't-1',
+        taskKey: 'SID-1',
+        title: 'Task Backlog 1',
+        sprintId: null,
+        priority: 'MEDIUM',
+        storyPoints: 5,
+        status: { id: 's-todo', name: 'To Do', category: 'TODO' },
+      },
+      {
+        id: 't-2',
+        taskKey: 'SID-2',
+        title: 'Task Planned 2',
+        sprintId: 'sp-plan',
+        priority: 'HIGH',
+        storyPoints: 8,
+        status: { id: 's-todo', name: 'To Do', category: 'TODO' },
+      },
+    ] as any)
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/ws/SID/control']}>
+          <Routes>
+            <Route path="/:workspaceSlug/:projectKey/control" element={<ControlBoardView />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/Control Board: Scrum Idle/i)).toBeInTheDocument()
+      // Tổng Story Points phải là 13 (5 + 8), không bị ép về 0
+      expect(screen.getByText('13')).toBeInTheDocument()
+    })
+  })
 })

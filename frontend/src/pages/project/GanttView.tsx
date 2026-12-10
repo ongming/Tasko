@@ -179,6 +179,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
   })
 
   useProjectRealtime(project?.id || projectParam, {
+    debounceMs: 250,
     onTaskChange: () => {
       queryClient.invalidateQueries({ queryKey: tasksQueryKey })
     },
@@ -273,10 +274,10 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
     return Array.from(map.values())
   }, [tasks])
 
-  // 5. Lọc tasks & xây dựng cây cha–con
+  // 5. Lọc tasks & xây dựng cây cha–con 3 tầng (Module -> Task -> Subtask)
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return tasks.filter((t) => {
+    const directMatched = tasks.filter((t) => {
       if (sprintFilter === 'BACKLOG') {
         if (t.sprintId) return false
       } else if (sprintFilter !== 'ALL') {
@@ -295,6 +296,22 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
 
       return true
     })
+
+    // Khi lọc theo Sprint cụ thể, giữ lại các Module cha có task khớp để cây 3 tầng không bị gãy
+    if (sprintFilter !== 'ALL' && sprintFilter !== 'BACKLOG') {
+      const neededModuleIds = new Set(
+        directMatched.map((t) => t.moduleId).filter((id): id is string => Boolean(id)),
+      )
+      if (neededModuleIds.size > 0) {
+        const matchedIds = new Set(directMatched.map((t) => t.id))
+        const parentModules = tasks.filter(
+          (t) => Boolean(t.type?.isModule) && neededModuleIds.has(t.id) && !matchedIds.has(t.id),
+        )
+        return [...parentModules, ...directMatched]
+      }
+    }
+
+    return directMatched
   }, [tasks, sprintFilter, statusFilter, searchQuery])
 
   const hierarchyRoots = useMemo(() => buildGanttHierarchy(filteredTasks), [filteredTasks])

@@ -195,6 +195,9 @@ export class TaskQueryDto extends PaginationQueryDto {
   @IsOptional()
   isBacklog?: boolean | string;
 
+  @IsOptional()
+  excludeModules?: boolean | string;
+
   @IsUUID()
   @IsOptional()
   statusId?: string;

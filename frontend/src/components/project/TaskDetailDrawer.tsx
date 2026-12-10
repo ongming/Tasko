@@ -30,6 +30,7 @@ import { TaskCommentsSection } from '@/components/project/TaskCommentsSection'
 import { CreateModuleModal } from '@/components/project/CreateModuleModal'
 import { useAuthStore } from '@/stores/authStore'
 import { useProjectPermissions } from '@/hooks/useProjectPermissions'
+import { toDateInputValue } from '@/utils/dateFormat'
 import type { TaskItem, TaskPriority } from '@/types/task'
 import type { Project } from '@/types/workspace'
 import type { ProjectStatus, ProjectWorkType, CustomField, ProjectLabel } from '@/types/projectConfig'
@@ -210,8 +211,8 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
           ? String(data.estimatedHours)
           : '',
       )
-      setStartDate(data.startDate ? new Date(data.startDate).toISOString().split('T')[0] : '')
-      setDueDate(data.dueDate ? new Date(data.dueDate).toISOString().split('T')[0] : '')
+      setStartDate(toDateInputValue(data.startDate))
+      setDueDate(toDateInputValue(data.dueDate))
 
       // Custom fields map
       const cfMap: Record<string, any> = {}

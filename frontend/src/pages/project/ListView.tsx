@@ -51,10 +51,11 @@ export function ListView() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedSprintId, setSelectedSprintId] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
+  const [showModules, setShowModules] = useState<boolean>(false)
 
   useEffect(() => {
     setPage(1)
-  }, [projectParam, searchQuery, selectedSprintId, statusFilter])
+  }, [projectParam, searchQuery, selectedSprintId, statusFilter, showModules])
 
   // Collapsible status groups
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
@@ -78,6 +79,7 @@ export function ListView() {
         limit: pageSize,
         search: searchQuery.trim() || undefined,
         statusId: statusFilter !== 'ALL' ? statusFilter : undefined,
+        excludeModules: !showModules ? true : undefined,
         sprintId:
           selectedSprintId === 'BACKLOG'
             ? 'backlog'
@@ -108,13 +110,14 @@ export function ListView() {
     } finally {
       setIsLoading(false)
     }
-  }, [projectParam, page, pageSize, searchQuery, statusFilter, selectedSprintId])
+  }, [projectParam, page, pageSize, searchQuery, statusFilter, selectedSprintId, showModules])
 
   useEffect(() => {
     loadData()
   }, [loadData])
 
   useProjectRealtime(project?.id || projectParam, {
+    debounceMs: 250,
     onTaskChange: () => {
       loadData()
     },
@@ -123,9 +126,11 @@ export function ListView() {
     },
   })
 
-  // Lọc danh sách công việc
+  // Lọc danh sách công việc nhất quán với Board/Backlog
   const filteredTasks = useMemo(() => {
     return tasks.filter((task) => {
+      if (!showModules && task.type?.isModule) return false
+
       // 1. Tìm kiếm theo tiêu đề hoặc key
       if (searchQuery.trim()) {
         const query = searchQuery.trim().toLowerCase()
@@ -134,10 +139,17 @@ export function ListView() {
         if (!matchTitle && !matchKey) return false
       }
 
-      // 2. Lọc theo Sprint
+      // 2. Lọc theo Sprint / Backlog (đồng nhất quy tắc Backlog với Backend)
       if (selectedSprintId !== 'ALL') {
         if (selectedSprintId === 'BACKLOG') {
-          if (task.sprintId) return false
+          if (
+            task.sprintId ||
+            task.parentTaskId ||
+            task.type?.isModule ||
+            task.status?.category === 'DONE'
+          ) {
+            return false
+          }
         } else if (task.sprintId !== selectedSprintId) {
           return false
         }
@@ -150,7 +162,7 @@ export function ListView() {
 
       return true
     })
-  }, [tasks, searchQuery, selectedSprintId, statusFilter])
+  }, [tasks, searchQuery, selectedSprintId, statusFilter, showModules])
 
   // Nhóm tasks theo Status
   const tasksByStatus = useMemo(() => {
@@ -330,6 +342,20 @@ export function ListView() {
               })),
             ]}
           />
+
+          {/* Tùy chọn hiển thị Module */}
+          <button
+            type="button"
+            onClick={() => setShowModules((prev) => !prev)}
+            className={`h-8.5 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+              showModules
+                ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                : 'bg-white border-slate-200/90 text-slate-600 hover:bg-slate-50'
+            }`}
+            aria-pressed={showModules}
+          >
+            {showModules ? 'Đang hiện Module' : 'Hiện Module'}
+          </button>
         </div>
 
         {/* Bên phải: Tổng số việc & Story Points */}

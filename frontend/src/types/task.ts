@@ -130,6 +130,7 @@ export interface TaskFilterParams {
   search?: string;
   sprintId?: string;
   isBacklog?: boolean;
+  excludeModules?: boolean;
   statusId?: string;
   workTypeId?: string;
   moduleId?: string;

@@ -138,4 +138,82 @@ describe('useKanbanBoard - Custom Hook Tests', () => {
     expect(result.current.displayedColumns[0].tasks).toHaveLength(1)
     expect(result.current.displayedColumns[1].tasks).toHaveLength(0)
   })
+
+  it('tải danh sách Module cho Scrum Board độc lập với Sprint và không gọi thừa loadInitialData khi đổi Sprint', async () => {
+    vi.mocked(projectService.getProjectById).mockResolvedValue({
+      id: 'p-scrum',
+      name: 'Scrum Proj',
+      key: 'SCR',
+      methodology: 'SCRUM',
+      settings: { method_id: 'scrum' },
+    } as any)
+    vi.mocked(sprintService.getSprints).mockResolvedValue([
+      { id: 'sp-1', name: 'Sprint 1', status: 'ACTIVE' },
+      { id: 'sp-2', name: 'Sprint 2', status: 'COMPLETED' },
+    ] as any)
+    vi.mocked(projectService.getProjectWorkTypes).mockResolvedValue([
+      { id: 'wt-task', name: 'Task', isModule: false },
+      { id: 'wt-mod', name: 'Module', isModule: true },
+    ] as any)
+    vi.mocked(taskService.getProjectTasks).mockImplementation(async (_proj, params) => {
+      if (params?.workTypeId === 'wt-mod') {
+        return [
+          {
+            id: 'mod-1',
+            title: 'Module Auth',
+            taskKey: 'SCR-1',
+            statusId: 'st-todo',
+            sprintId: null,
+            type: { id: 'wt-mod', name: 'Module', isModule: true },
+          },
+        ] as any
+      }
+      return [
+        {
+          id: 't-in-sp',
+          title: 'Login API',
+          taskKey: 'SCR-2',
+          statusId: 'st-todo',
+          sprintId: params?.sprintId || 'sp-1',
+          moduleId: 'mod-1',
+          type: { id: 'wt-task', name: 'Task', isModule: false },
+        },
+        {
+          id: 't-other',
+          title: 'Other Task',
+          taskKey: 'SCR-3',
+          statusId: 'st-todo',
+          sprintId: params?.sprintId || 'sp-1',
+          moduleId: null,
+          type: { id: 'wt-task', name: 'Task', isModule: false },
+        },
+      ] as any
+    })
+
+    const { result } = renderHook(() => useKanbanBoard('SCR'))
+
+    await waitFor(() => {
+      expect(result.current.modules).toHaveLength(1)
+      expect(result.current.executionTasks).toHaveLength(2)
+    })
+
+    expect(result.current.modules[0].id).toBe('mod-1')
+
+    // Lọc theo moduleId phải hoạt động ngay trên Scrum Board
+    act(() => {
+      result.current.setFilters({ moduleId: 'mod-1' })
+    })
+    expect(result.current.filteredTasks).toHaveLength(1)
+    expect(result.current.filteredTasks[0].id).toBe('t-in-sp')
+
+    // Đổi Sprint không được gọi lại getProjectById (không reload thừa metadata)
+    const initialProjectCalls = vi.mocked(projectService.getProjectById).mock.calls.length
+    act(() => {
+      result.current.setSelectedSprintId('sp-2')
+    })
+    await waitFor(() => {
+      expect(taskService.getProjectTasks).toHaveBeenCalledWith('SCR', { sprintId: 'sp-2' })
+    })
+    expect(projectService.getProjectById).toHaveBeenCalledTimes(initialProjectCalls)
+  })
 })

@@ -30,6 +30,7 @@ export interface BoardColumn {
 export function useKanbanBoard(projectParam: string) {
   const [columns, setColumns] = useState<BoardColumn[]>([])
   const [allTasks, setAllTasks] = useState<TaskItem[]>([])
+  const [projectModules, setProjectModules] = useState<TaskItem[]>([])
   const [project, setProject] = useState<Project | null>(null)
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [members, setMembers] = useState<ProjectMember[]>([])
@@ -89,12 +90,39 @@ export function useKanbanBoard(projectParam: string) {
       setWorkTypes(loadedWorkTypes)
       setLabels(loadedLabels)
 
+      // Tải danh sách Module của dự án độc lập với bộ lọc Sprint để Scrum Board vẫn lọc được theo Module
+      const moduleWorkTypes = loadedWorkTypes.filter((wt) => Boolean(wt.isModule))
+      if (moduleWorkTypes.length > 0) {
+        const moduleLists = await Promise.all(
+          moduleWorkTypes.map((wt) =>
+            taskService.getProjectTasks(projectParam, { workTypeId: wt.id }).catch(() => []),
+          ),
+        )
+        const mergedModules: TaskItem[] = []
+        const seenModIds = new Set<string>()
+        for (const list of moduleLists) {
+          for (const item of list) {
+            if (!seenModIds.has(item.id)) {
+              seenModIds.add(item.id)
+              mergedModules.push(item)
+            }
+          }
+        }
+        setProjectModules(mergedModules)
+      } else {
+        setProjectModules([])
+      }
+
       const started = loadedSprints.filter((s) => s.status === 'ACTIVE' || s.status === 'COMPLETED')
       const activeSprint = started.find((s) => s.status === 'ACTIVE')
       const defaultSprint = activeSprint || started[0]
 
-      if (defaultSprint && !selectedSprintId) {
-        setSelectedSprintId(defaultSprint.id)
+      if (defaultSprint) {
+        setSelectedSprintId((prev) =>
+          prev && started.some((s) => s.id === prev) ? prev : defaultSprint.id,
+        )
+      } else {
+        setSelectedSprintId('')
       }
 
       if (statuses && statuses.length > 0) {
@@ -133,13 +161,14 @@ export function useKanbanBoard(projectParam: string) {
     } finally {
       setIsLoading(false)
     }
-  }, [projectParam, selectedSprintId])
+  }, [projectParam])
 
   useEffect(() => {
     loadInitialData()
   }, [loadInitialData])
 
   useProjectRealtime(project?.id || projectParam, {
+    debounceMs: 250,
     onTaskChange: () => {
       loadTasksForBoard()
     },
@@ -199,12 +228,19 @@ export function useKanbanBoard(projectParam: string) {
     [filters],
   )
 
-  const modules = useMemo(
-    () => allTasks.filter((t) => Boolean(t.type?.isModule)),
+  const modules = useMemo(() => {
+    const fromTasks = allTasks.filter((t) => Boolean(t.type?.isModule))
+    if (projectModules.length === 0) return fromTasks
+    const seen = new Set(projectModules.map((m) => m.id))
+    return [...projectModules, ...fromTasks.filter((m) => !seen.has(m.id))]
+  }, [allTasks, projectModules])
+
+  const executionTasks = useMemo(
+    () => allTasks.filter((t) => !t.type?.isModule),
     [allTasks],
   )
 
-  const filteredTasks = useMemo(() => allTasks.filter(filterTask), [allTasks, filterTask])
+  const filteredTasks = useMemo(() => executionTasks.filter(filterTask), [executionTasks, filterTask])
 
   const displayedColumns = useMemo(() => {
     return columns.map((col) => ({
@@ -293,11 +329,19 @@ export function useKanbanBoard(projectParam: string) {
 
       scheduleDebouncedRef.current(activeId, async () => {
         try {
-          await taskService.moveProjectTask(projectParam, activeId, {
+          const moved = await taskService.moveProjectTask(projectParam, activeId, {
             statusId: targetColId,
             position: calculatedPosition,
           })
           setWarningMessage(null)
+          // Nếu server vừa rebalance lại position toàn cột, đồng bộ lại vị trí mới nhất
+          if (
+            moved &&
+            typeof moved.position === 'number' &&
+            moved.position !== calculatedPosition
+          ) {
+            await loadTasksForBoard()
+          }
         } catch (err: unknown) {
           console.error('Failed to persist task position:', err)
           setAllTasks(pristineTasks)
@@ -310,7 +354,7 @@ export function useKanbanBoard(projectParam: string) {
         }
       })
     },
-    [allTasks, findColumnIdOfItem, projectParam],
+    [allTasks, findColumnIdOfItem, loadTasksForBoard, projectParam],
   )
 
   const handleCancelDrag = useCallback(() => {
@@ -359,6 +403,7 @@ export function useKanbanBoard(projectParam: string) {
     columns,
     displayedColumns,
     allTasks,
+    executionTasks,
     filteredTasks,
     members,
     workTypes,

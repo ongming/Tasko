@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X, Calendar, Target, Clock, AlertCircle } from 'lucide-react'
 import type { Sprint } from '@/types/sprint'
+import { getTodayDateKey, addDaysToDateKey, dateInputToIso } from '@/utils/dateFormat'
 
 interface StartSprintModalProps {
   isOpen: boolean
@@ -33,13 +34,9 @@ export const StartSprintModal: React.FC<StartSprintModalProps> = ({
       setName(sprint.name || '')
       setGoal(sprint.goal || '')
 
-      const today = new Date()
-      const startIso = today.toISOString().split('T')[0]
-      setStartDate(startIso)
-
-      const end = new Date(today)
-      end.setDate(end.getDate() + 14)
-      setEndDate(end.toISOString().split('T')[0])
+      const startKey = getTodayDateKey()
+      setStartDate(startKey)
+      setEndDate(addDaysToDateKey(startKey, 14))
       setDurationWeeks(2)
       setError('')
     }
@@ -48,20 +45,14 @@ export const StartSprintModal: React.FC<StartSprintModalProps> = ({
   const handleDurationChange = (weeks: number) => {
     setDurationWeeks(weeks)
     if (startDate) {
-      const start = new Date(startDate)
-      const end = new Date(start)
-      end.setDate(end.getDate() + weeks * 7)
-      setEndDate(end.toISOString().split('T')[0])
+      setEndDate(addDaysToDateKey(startDate, weeks * 7))
     }
   }
 
   const handleStartDateChange = (val: string) => {
     setStartDate(val)
     if (val && durationWeeks > 0) {
-      const start = new Date(val)
-      const end = new Date(start)
-      end.setDate(end.getDate() + durationWeeks * 7)
-      setEndDate(end.toISOString().split('T')[0])
+      setEndDate(addDaysToDateKey(val, durationWeeks * 7))
     }
   }
 
@@ -75,7 +66,7 @@ export const StartSprintModal: React.FC<StartSprintModalProps> = ({
       setError('Vui lòng chọn ngày bắt đầu và kết thúc')
       return
     }
-    if (new Date(endDate) <= new Date(startDate)) {
+    if (endDate <= startDate) {
       setError('Ngày kết thúc phải sau ngày bắt đầu')
       return
     }
@@ -86,8 +77,8 @@ export const StartSprintModal: React.FC<StartSprintModalProps> = ({
       await onStart({
         name: name.trim(),
         goal: goal.trim(),
-        startDate: new Date(startDate).toISOString(),
-        endDate: new Date(endDate).toISOString(),
+        startDate: dateInputToIso(startDate) || startDate,
+        endDate: dateInputToIso(endDate) || endDate,
       })
       onClose()
     } catch (err: unknown) {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { DndContext, DragOverlay, closestCorners } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -23,8 +23,9 @@ import { useAuthStore } from '@/stores/authStore'
 
 export function BacklogView() {
   const { projectKey } = useParams<{ projectKey?: string }>()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const projectParam = projectKey || searchParams.get('project') || searchParams.get('projectId') || ''
+  const urlTaskId = searchParams.get('taskId')
   const [showCompletedSprints, setShowCompletedSprints] = useState(false)
   const [isAiModalOpen, setIsAiModalOpen] = useState(false)
   const currentUser = useAuthStore((state) => state.user)
@@ -97,6 +98,12 @@ export function BacklogView() {
     handleSavePoints,
     dragDrop,
   } = useBacklogBoard(projectParam)
+
+  useEffect(() => {
+    if (urlTaskId) {
+      setSelectedTaskId(urlTaskId)
+    }
+  }, [urlTaskId, setSelectedTaskId])
 
   const {
     canWriteTask: canWriteByRole,
@@ -511,7 +518,14 @@ export function BacklogView() {
       {selectedTaskId && (
         <TaskDetailDrawer
           isOpen={Boolean(selectedTaskId)}
-          onClose={() => setSelectedTaskId(null)}
+          onClose={() => {
+            setSelectedTaskId(null)
+            if (searchParams.get('taskId')) {
+              const next = new URLSearchParams(searchParams)
+              next.delete('taskId')
+              setSearchParams(next, { replace: true })
+            }
+          }}
           projectIdOrKey={projectParam}
           taskId={selectedTaskId}
           project={project}

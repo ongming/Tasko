@@ -57,4 +57,38 @@ describe('useProjectRealtime', () => {
     unmount()
     expect(unsubscribeMock).toHaveBeenCalledTimes(1)
   })
+
+  it('gom (debounce) chuỗi sự kiện dồn dập thành 1 lần gọi callback khi cấu hình debounceMs', () => {
+    vi.useFakeTimers()
+    try {
+      let capturedHandlers: socketModule.ProjectRealtimeHandlers = {}
+      const unsubscribeMock = vi.fn()
+
+      vi.mocked(socketModule.subscribeProjectRealtime).mockImplementation((_id, handlers) => {
+        capturedHandlers = handlers
+        return unsubscribeMock
+      })
+
+      const onTaskChange = vi.fn()
+      const { unmount } = renderHook(() =>
+        useProjectRealtime('proj-1', {
+          debounceMs: 250,
+          onTaskChange,
+        }),
+      )
+
+      for (let i = 0; i < 6; i += 1) {
+        capturedHandlers.onTaskChange?.({ projectId: 'proj-1', taskId: `t-${i}`, actorId: 'user-other' })
+      }
+      expect(onTaskChange).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(250)
+      expect(onTaskChange).toHaveBeenCalledTimes(1)
+
+      unmount()
+      expect(unsubscribeMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -24,7 +24,12 @@ import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import { TaskDetailDrawer } from '@/components/project/TaskDetailDrawer'
 import { WorkTypeIcon } from '@/components/project/WorkTypeIcon'
-import { formatLocalDateKey } from '@/utils/dateFormat'
+import {
+  formatLocalDateKey,
+  toDateKey,
+  diffDateKeys,
+  addDaysToDateKey,
+} from '@/utils/dateFormat'
 
 type CalendarPillRole = 'start-only' | 'due-only' | 'start' | 'middle' | 'end'
 
@@ -34,23 +39,8 @@ interface CalendarCellEntry {
   isDraggable: boolean
 }
 
-function toDateKey(value?: string | null): string | null {
-  if (!value) return null
-  return value.split('T')[0] || null
-}
-
-function diffDateKeys(fromKey: string, toKey: string): number {
-  const [fy, fm, fd] = fromKey.split('-').map(Number)
-  const [ty, tm, td] = toKey.split('-').map(Number)
-  const fromUtc = Date.UTC(fy, fm - 1, fd)
-  const toUtc = Date.UTC(ty, tm - 1, td)
-  return Math.round((toUtc - fromUtc) / (24 * 60 * 60 * 1000))
-}
-
 function shiftDateKey(dateKey: string, deltaDays: number): string {
-  const [y, m, d] = dateKey.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays))
-  return dt.toISOString().split('T')[0]
+  return addDaysToDateKey(dateKey, deltaDays)
 }
 
 interface CalendarTaskPillProps {
@@ -265,7 +255,8 @@ export function CalendarView() {
     loadTasks()
   }, [loadTasks])
 
-  useProjectRealtime(projectParam, {
+  useProjectRealtime(project?.id || projectParam, {
+    debounceMs: 250,
     onTaskChange: () => {
       loadTasks()
     },

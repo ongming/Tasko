@@ -10,6 +10,12 @@ import type { ProjectLabel, ProjectWorkType } from '@/types/projectConfig'
 import { useDragAndDrop } from '@/hooks/useDragAndDrop'
 import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import { resolveDropPosition } from '@/utils/dragPosition'
+import {
+  getTodayDateKey,
+  addDaysToDateKey,
+  toDateInputValue,
+  dateInputToIso,
+} from '@/utils/dateFormat'
 
 /**
  * Custom hook quản lý toàn bộ state, tải dữ liệu, bộ lọc, CRUD Sprint/Task và Kéo-Thả cho BacklogView.
@@ -89,6 +95,7 @@ export function useBacklogBoard(projectParam: string) {
   }, [loadData])
 
   useProjectRealtime(project?.id || projectParam, {
+    debounceMs: 250,
     onTaskChange: () => {
       loadData()
     },
@@ -144,7 +151,13 @@ export function useBacklogBoard(projectParam: string) {
     () => sprints.some((s) => s.status === 'ACTIVE'),
     [sprints],
   )
-  const backlogTasks = useMemo(() => filteredTasks.filter((t) => !t.sprintId), [filteredTasks])
+  const backlogTasks = useMemo(
+    () =>
+      filteredTasks.filter(
+        (t) => !t.sprintId && !t.parentTaskId && t.status?.category !== 'DONE',
+      ),
+    [filteredTasks],
+  )
 
   // CRUD Sprint
   const handleOpenCreateSprintModal = () => {
@@ -152,11 +165,9 @@ export function useBacklogBoard(projectParam: string) {
     const nextNumber = sprints.length + 1
     setNewSprintName(`Sprint ${nextNumber}`)
     setNewSprintGoal('')
-    const today = new Date().toISOString().split('T')[0]
+    const today = getTodayDateKey()
     setNewSprintStartDate(today)
-    const end = new Date()
-    end.setDate(end.getDate() + 14)
-    setNewSprintEndDate(end.toISOString().split('T')[0])
+    setNewSprintEndDate(addDaysToDateKey(today, 14))
     setIsCreateSprintModalOpen(true)
   }
 
@@ -164,8 +175,8 @@ export function useBacklogBoard(projectParam: string) {
     setEditingSprint(sprint)
     setNewSprintName(sprint.name || '')
     setNewSprintGoal(sprint.goal || '')
-    setNewSprintStartDate(sprint.startDate ? sprint.startDate.split('T')[0] : '')
-    setNewSprintEndDate(sprint.endDate ? sprint.endDate.split('T')[0] : '')
+    setNewSprintStartDate(toDateInputValue(sprint.startDate))
+    setNewSprintEndDate(toDateInputValue(sprint.endDate))
     setIsCreateSprintModalOpen(true)
   }
 
@@ -176,8 +187,8 @@ export function useBacklogBoard(projectParam: string) {
       const payload = {
         name: newSprintName.trim() || `Sprint ${sprints.length + 1}`,
         goal: newSprintGoal.trim() || undefined,
-        startDate: newSprintStartDate ? new Date(newSprintStartDate).toISOString() : undefined,
-        endDate: newSprintEndDate ? new Date(newSprintEndDate).toISOString() : undefined,
+        startDate: dateInputToIso(newSprintStartDate),
+        endDate: dateInputToIso(newSprintEndDate),
       }
       if (editingSprint) {
         await sprintService.updateSprint(projectParam, editingSprint.id, payload)
@@ -372,17 +383,25 @@ export function useBacklogBoard(projectParam: string) {
       scheduleDebouncedRef.current(activeId, async () => {
         if (!projectParam) return
         try {
-          await taskService.moveProjectTask(projectParam, activeId, {
+          const moved = await taskService.moveProjectTask(projectParam, activeId, {
             sprintId: targetSprintId,
             position: calculatedPosition,
           })
+          // Đồng bộ lại thứ tự nếu server vừa tự động rebalance position
+          if (
+            moved &&
+            typeof moved.position === 'number' &&
+            moved.position !== calculatedPosition
+          ) {
+            await loadData()
+          }
         } catch (err) {
           console.error('Failed to persist backlog task move:', err)
           setTasks(pristineTasks)
         }
       })
     },
-    [findContainerId, projectParam, tasks],
+    [findContainerId, loadData, projectParam, tasks],
   )
 
   const handleCancelDrag = useCallback(() => {

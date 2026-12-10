@@ -4,6 +4,7 @@ import { Star, Share2 } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import ProjectTabBar from '@/components/project/ProjectTabBar'
 import { ProjectMembersModal } from '@/components/project/ProjectMembersModal'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { useAuthStore } from '@/stores/authStore'
 import { projectService, type StarredProjectItem } from '@/services/projectService'
 import type { Project } from '@/types/workspace'
@@ -201,7 +202,13 @@ export function ProjectLayout() {
 
       {/* 2. Vùng nội dung cuộn bên dưới: Thay đổi linh hoạt theo Tab đang chọn */}
       <div className="flex-1 overflow-y-auto pt-3 min-h-0 flex flex-col p-4 sm:p-6">
-        <Outlet />
+        <ErrorBoundary
+          resetKey={projectParam || 'project'}
+          title="Không thể hiển thị góc nhìn dự án"
+          description="Góc nhìn hiện tại gặp lỗi bất ngờ. Bạn có thể thử lại hoặc chuyển sang tab khác."
+        >
+          <Outlet />
+        </ErrorBoundary>
       </div>
 
       {/* 3. Modal Quản lý thành viên Project */}

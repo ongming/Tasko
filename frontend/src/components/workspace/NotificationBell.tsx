@@ -80,10 +80,14 @@ export const NotificationBell: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null)
 
   const fetchNotifications = useCallback(
-    async (showSpinner = false, targetPage = 1, append = false) => {
+    async (
+      showSpinner = false,
+      targetPage = 1,
+      mode: 'replace' | 'append' | 'refresh-head' = 'replace',
+    ) => {
       try {
         if (showSpinner) {
-          if (append) setIsLoadingMore(true)
+          if (mode === 'append') setIsLoadingMore(true)
           else setIsLoading(true)
         }
         const res =
@@ -98,10 +102,24 @@ export const NotificationBell: React.FC = () => {
               ? res.unreadCount
               : 0
 
-        setItems((prev) => (append ? mergeUniqueById(prev, incoming) : incoming))
+        if (mode === 'append') {
+          setItems((prev) => mergeUniqueById(prev, incoming))
+          setPage(res?.meta?.page ?? targetPage)
+          setTotalPages(res?.meta?.totalPages ?? 1)
+        } else if (mode === 'refresh-head') {
+          setItems((prev) => {
+            if (prev.length === 0) return incoming
+            const incomingIds = new Set(incoming.map((it) => it.id))
+            const olderItems = prev.filter((it) => !incomingIds.has(it.id))
+            return [...incoming, ...olderItems]
+          })
+          setTotalPages((prevTotal) => Math.max(prevTotal, res?.meta?.totalPages ?? 1))
+        } else {
+          setItems(incoming)
+          setPage(res?.meta?.page ?? targetPage)
+          setTotalPages(res?.meta?.totalPages ?? 1)
+        }
         setUnreadCount(nextUnread)
-        setPage(res?.meta?.page ?? targetPage)
-        setTotalPages(res?.meta?.totalPages ?? 1)
       } catch {
         // Bỏ qua lỗi polling ngầm để không làm phiền UX
       } finally {
@@ -115,9 +133,9 @@ export const NotificationBell: React.FC = () => {
   )
 
   useEffect(() => {
-    fetchNotifications(false)
+    fetchNotifications(false, 1, 'replace')
     const timer = setInterval(() => {
-      fetchNotifications(false)
+      fetchNotifications(false, 1, 'refresh-head')
     }, 45000)
     return () => clearInterval(timer)
   }, [fetchNotifications])
@@ -151,7 +169,7 @@ export const NotificationBell: React.FC = () => {
     const next = !isOpen
     setIsOpen(next)
     if (next) {
-      fetchNotifications(true)
+      fetchNotifications(items.length === 0, 1, items.length > 0 ? 'refresh-head' : 'replace')
     }
   }
 
@@ -171,7 +189,7 @@ export const NotificationBell: React.FC = () => {
     setDueCheckStatus(null)
     try {
       const res = await notificationService.checkDueSoon(true)
-      await fetchNotifications(false)
+      await fetchNotifications(false, 1, 'refresh-head')
       if (res.failedEmails > 0) {
         setDueCheckStatus({
           tone: 'error',
@@ -372,7 +390,7 @@ export const NotificationBell: React.FC = () => {
               <div className="p-2.5 text-center bg-slate-50/70">
                 <button
                   type="button"
-                  onClick={() => fetchNotifications(true, page + 1, true)}
+                  onClick={() => fetchNotifications(true, page + 1, 'append')}
                   disabled={isLoadingMore}
                   className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 border border-indigo-200/70 disabled:opacity-50 cursor-pointer transition-colors"
                 >

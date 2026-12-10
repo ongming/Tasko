@@ -520,9 +520,15 @@ export class TasksService {
     ) {
       qb.andWhere('task.sprint_id IS NULL')
         .andWhere('status.category != :doneCategory', { doneCategory: StatusCategory.DONE })
-        .andWhere('task.parent_task_id IS NULL');
+        .andWhere('task.parent_task_id IS NULL')
+        .andWhere('(type.is_module IS NULL OR type.is_module = false)');
     } else if (query?.sprintId) {
       qb.andWhere('task.sprint_id = :sprintId', { sprintId: query.sprintId });
+    }
+
+    // 2b. Loại bỏ Module nếu được yêu cầu (ví dụ ListView / thống kê thực thi)
+    if (query?.excludeModules === true || query?.excludeModules === 'true') {
+      qb.andWhere('(type.is_module IS NULL OR type.is_module = false)');
     }
 
     // 3. Lọc theo statusId
@@ -1413,6 +1419,98 @@ export class TasksService {
     return updated;
   }
 
+  /**
+   * Lưu thay đổi vị trí Task và tự động cân bằng lại (rebalance) cột `position` trong Transaction
+   * khi khoảng cách giữa hai task liên tiếp nhỏ hơn 2 (chống cạn số nguyên int4 sau nhiều lần kéo thả).
+   */
+  private async persistTaskMoveWithRebalance(
+    task: Task,
+    requestedPosition: number | undefined,
+  ): Promise<boolean> {
+    const manager = this.taskRepository.manager;
+    const canTransact = Boolean(manager && 'transaction' in manager);
+    if (!canTransact || requestedPosition === undefined) {
+      await this.taskRepository.save(task);
+      return false;
+    }
+
+    let rebalanced = false;
+    await manager.transaction(async (tx) => {
+      await tx.save(Task, task);
+
+      // Khóa toàn bộ task trong cùng phạm vi (project_id, sprint_id) để đảm bảo thứ tự & chống race condition
+      const qb = tx
+        .createQueryBuilder(Task, 't')
+        .setLock('pessimistic_write')
+        .select(['t.id', 't.position', 't.created_at'])
+        .where('t.project_id = :projectId', { projectId: task.project_id })
+        .orderBy('t.position', 'ASC')
+        .addOrderBy('t.created_at', 'ASC')
+        .addOrderBy('t.id', 'ASC');
+
+      if (task.sprint_id) {
+        qb.andWhere('t.sprint_id = :sprintId', { sprintId: task.sprint_id });
+      } else {
+        qb.andWhere('t.sprint_id IS NULL');
+      }
+
+      const siblings = await qb.getMany();
+      if (siblings.length <= 1) {
+        return;
+      }
+
+      // Đặt task vừa di chuyển đứng trước phần tử trùng position (phù hợp với phép làm tròn midpoint lên)
+      siblings.sort((a, b) => {
+        const posDiff = (a.position ?? 0) - (b.position ?? 0);
+        if (posDiff !== 0) return posDiff;
+        if (a.id === task.id && b.id !== task.id) return -1;
+        if (b.id === task.id && a.id !== task.id) return 1;
+        const timeDiff = (a.created_at?.getTime() ?? 0) - (b.created_at?.getTime() ?? 0);
+        if (timeDiff !== 0) return timeDiff;
+        return a.id.localeCompare(b.id);
+      });
+
+      let needsRebalance = Math.abs(requestedPosition) > 1_000_000_000;
+      if (!needsRebalance) {
+        for (let i = 1; i < siblings.length; i += 1) {
+          const gap = (siblings[i].position ?? 0) - (siblings[i - 1].position ?? 0);
+          if (gap < 2) {
+            needsRebalance = true;
+            break;
+          }
+        }
+      }
+
+      if (!needsRebalance) {
+        return;
+      }
+
+      const REBALANCE_STEP = 1000;
+      const cases: string[] = [];
+      const params: Array<string | number> = [];
+      const idPlaceholders: string[] = [];
+
+      siblings.forEach((sib, index) => {
+        const nextPos = (index + 1) * REBALANCE_STEP;
+        const idIdx = params.push(sib.id);
+        const posIdx = params.push(nextPos);
+        cases.push(`WHEN $${idIdx}::uuid THEN $${posIdx}::int`);
+        idPlaceholders.push(`$${idIdx}::uuid`);
+        if (sib.id === task.id) {
+          task.position = nextPos;
+        }
+      });
+
+      await tx.query(
+        `UPDATE tasks SET position = CASE id ${cases.join(' ')} END WHERE id IN (${idPlaceholders.join(', ')})`,
+        params,
+      );
+      rebalanced = true;
+    });
+
+    return rebalanced;
+  }
+
   async moveTask(
     userId: string,
     projectIdOrTaskId: string,
@@ -1483,11 +1581,12 @@ export class TasksService {
 
       if (dto.sprintId !== undefined) task.sprint_id = dto.sprintId;
       if (dto.position !== undefined) task.position = dto.position;
-      await this.taskRepository.save(task);
+      const rebalanced = await this.persistTaskMoveWithRebalance(task, dto.position);
       const updated = await this.getTaskById(task.id);
       this.realtimeGateway?.emitToProject(effectiveProjectId, 'task:moved', {
         task: updated,
         actorId: userId,
+        rebalanced,
       });
       return updated;
     }
@@ -1531,7 +1630,7 @@ export class TasksService {
     if (dto.position !== undefined) task.position = dto.position;
     if (dto.sprintId !== undefined) task.sprint_id = dto.sprintId;
 
-    await this.taskRepository.save(task);
+    const rebalanced = await this.persistTaskMoveWithRebalance(task, dto.position);
 
     if (
       this.notificationsService &&
@@ -1561,6 +1660,7 @@ export class TasksService {
     this.realtimeGateway?.emitToProject(task.project_id, 'task:updated', {
       task: updated,
       actorId: userId,
+      rebalanced,
     });
     return updated;
   }

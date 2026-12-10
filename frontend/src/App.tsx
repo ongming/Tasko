@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import AppRoutes from '@/routes'
 import { useAuthStore } from '@/stores/authStore'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 
 export function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth)
@@ -27,9 +28,11 @@ export function App() {
   }, [checkAuth])
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <AppRoutes />
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AppRoutes />
+      </QueryClientProvider>
+    </ErrorBoundary>
   )
 }
 

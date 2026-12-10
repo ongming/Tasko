@@ -10,6 +10,7 @@ interface MyTasksTrackerProps {
     today: number
     in_progress: number
     overdue: number
+    upcoming: number
     completed: number
   }
   onTabChange: (tab: TaskCategory) => void
@@ -79,6 +80,18 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
                 {tabCounts.overdue}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onTabChange('upcoming')}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
+              activeTab === 'upcoming'
+                ? 'bg-white text-indigo-600 font-semibold shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Sắp tới ({tabCounts.upcoming})
           </button>
 
           <button

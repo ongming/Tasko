@@ -1,4 +1,10 @@
 import type { TaskItem } from '@/types/task'
+import {
+  toDateKey,
+  dateKeyToDayIndex,
+  dayIndexToDateKey,
+  addDaysToDateKey,
+} from '@/utils/dateFormat'
 
 export type GanttDragMode = 'move' | 'resize-start' | 'resize-end'
 
@@ -31,68 +37,33 @@ export interface GanttBarGeometry {
   durationDays: number
 }
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000
-
 /**
  * Chuẩn hóa chuỗi ngày (ISO hoặc YYYY-MM-DD) hoặc Date về chuỗi "YYYY-MM-DD".
  * Trả về null nếu không hợp lệ.
  */
 export function normalizeDateKey(input?: string | Date | null): string | null {
-  if (!input) return null
-
-  if (typeof input === 'string') {
-    const trimmed = input.trim()
-    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed)
-    if (match) {
-      const y = Number(match[1])
-      const m = Number(match[2])
-      const d = Number(match[3])
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        return `${match[1]}-${match[2]}-${match[3]}`
-      }
-    }
-    const parsed = new Date(trimmed)
-    if (Number.isNaN(parsed.getTime())) return null
-    return dateToKey(parsed)
-  }
-
-  if (Number.isNaN(input.getTime())) return null
-  return dateToKey(input)
-}
-
-function dateToKey(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  return toDateKey(input)
 }
 
 /**
  * Chuyển chuỗi "YYYY-MM-DD" hoặc Date thành chỉ số ngày UTC nguyên (tránh sai lệch DST).
  */
 export function toDayIndex(input: string | Date): number {
-  const key = normalizeDateKey(input)
-  if (!key) return 0
-  const [y, m, d] = key.split('-').map(Number)
-  return Math.floor(Date.UTC(y, m - 1, d) / MS_PER_DAY)
+  return dateKeyToDayIndex(input)
 }
 
 /**
  * Chuyển chỉ số ngày UTC nguyên về chuỗi "YYYY-MM-DD".
  */
 export function fromDayIndex(dayIndex: number): string {
-  const dt = new Date(dayIndex * MS_PER_DAY)
-  const y = dt.getUTCFullYear()
-  const m = String(dt.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(dt.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  return dayIndexToDateKey(dayIndex)
 }
 
 /**
  * Cộng/trừ số ngày vào một ngày bất kỳ và trả về chuỗi "YYYY-MM-DD".
  */
 export function addDaysToKey(input: string | Date, deltaDays: number): string {
-  return fromDayIndex(toDayIndex(input) + Math.round(deltaDays))
+  return addDaysToDateKey(input, deltaDays)
 }
 
 function getLeafProgress(task: TaskItem): number {
@@ -103,10 +74,11 @@ function getLeafProgress(task: TaskItem): number {
 }
 
 /**
- * Xây dựng cấu trúc cây cha–con cho Gantt Chart dựa trên parentTaskId.
+ * Xây dựng cấu trúc cây phân cấp 3 tầng cho Gantt Chart: Module -> Task -> Subtask.
+ * - Ưu tiên liên kết parentTaskId (Subtask -> Task); nếu không có thì liên kết theo moduleId (Task -> Module).
  * - Phòng tránh vòng lặp vô hạn (self-loop, 2-cycle, n-cycle).
- * - Task có parentTaskId không nằm trong danh sách hiện tại được xử lý như node gốc.
- * - Tự động tính progressPercent và suy diễn Summary span [min(start), max(due)] cho Task cha.
+ * - Task có cha không nằm trong danh sách hiện tại được xử lý như node gốc.
+ * - Tự động tính progressPercent và suy diễn Summary span [min(start), max(due)] cho Module và Task cha.
  */
 export function buildGanttHierarchy(tasks: TaskItem[]): GanttNode[] {
   if (!tasks || tasks.length === 0) return []
@@ -116,11 +88,21 @@ export function buildGanttHierarchy(tasks: TaskItem[]): GanttNode[] {
     taskMap.set(t.id, t)
   }
 
-  // Xác định liên kết cha hợp lệ, chặn vòng lặp vô hạn
+  // Xác định liên kết cha hợp lệ (parentTaskId ưu tiên cho Subtask, moduleId cho Task thuộc Module), chặn vòng lặp vô hạn
   const acceptedParent = new Map<string, string>()
   for (const task of tasks) {
-    const pid = task.parentTaskId
-    if (!pid || pid === task.id || !taskMap.has(pid)) continue
+    let pid: string | null = null
+    if (task.parentTaskId && task.parentTaskId !== task.id && taskMap.has(task.parentTaskId)) {
+      pid = task.parentTaskId
+    } else if (
+      !task.type?.isModule &&
+      task.moduleId &&
+      task.moduleId !== task.id &&
+      taskMap.has(task.moduleId)
+    ) {
+      pid = task.moduleId
+    }
+    if (!pid) continue
 
     let curr: string | undefined = pid
     let createsCycle = false

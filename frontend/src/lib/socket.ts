@@ -5,10 +5,33 @@ import type { NotificationItem } from '@/types/notification'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'
 const SOCKET_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, '')
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 let socketInstance: Socket | null = null
 let authSubscribed = false
+let lastConnectedToken: string | null = null
 const joinedProjectCounts = new Map<string, number>()
+const resolvedProjectUuidMap = new Map<string, string>()
+
+function isUuid(value: string): boolean {
+  return UUID_REGEX.test(value)
+}
+
+function emitJoinProject(socket: Socket, projectIdOrKey: string) {
+  const workspaceSlug = getActiveWorkspaceSlugFromUrl()
+  socket.emit(
+    'project:join',
+    {
+      projectId: projectIdOrKey,
+      ...(workspaceSlug ? { workspaceSlug } : {}),
+    },
+    (ack?: { ok?: boolean; projectId?: string }) => {
+      if (ack?.ok && ack.projectId) {
+        resolvedProjectUuidMap.set(projectIdOrKey, ack.projectId)
+      }
+    },
+  )
+}
 
 function ensureAuthSubscription() {
   if (authSubscribed || typeof window === 'undefined') return
@@ -16,8 +39,9 @@ function ensureAuthSubscription() {
 
   useAuthStore.subscribe((state, prevState) => {
     const userChanged = state.user?.id !== prevState.user?.id
+    const tokenChanged = state.accessToken !== prevState.accessToken
     if (
-      state.accessToken === prevState.accessToken &&
+      !tokenChanged &&
       state.isAuthenticated === prevState.isAuthenticated &&
       !userChanged
     ) {
@@ -25,12 +49,23 @@ function ensureAuthSubscription() {
     }
     if (!state.isAuthenticated || userChanged) {
       joinedProjectCounts.clear()
+      resolvedProjectUuidMap.clear()
+      lastConnectedToken = null
     }
     if (!socketInstance) return
 
     if (state.accessToken && state.isAuthenticated) {
+      const needsReauth =
+        socketInstance.connected &&
+        lastConnectedToken !== null &&
+        lastConnectedToken !== state.accessToken
       socketInstance.auth = { token: state.accessToken }
-      if (!socketInstance.connected) {
+      lastConnectedToken = state.accessToken
+      if (needsReauth) {
+        // Tái kết nối sạch để handshake dùng Access Token mới sau Silent Refresh
+        socketInstance.disconnect()
+        socketInstance.connect()
+      } else if (!socketInstance.connected) {
         socketInstance.connect()
       }
     } else if (socketInstance.connected) {
@@ -47,6 +82,7 @@ export function getRealtimeSocket(): Socket | null {
   ensureAuthSubscription()
 
   if (!socketInstance) {
+    lastConnectedToken = accessToken
     socketInstance = io(`${SOCKET_ORIGIN}/realtime`, {
       auth: { token: accessToken },
       withCredentials: true,
@@ -55,19 +91,20 @@ export function getRealtimeSocket(): Socket | null {
     })
 
     socketInstance.on('connect', () => {
-      const workspaceSlug = getActiveWorkspaceSlugFromUrl()
       joinedProjectCounts.forEach((count, key) => {
-        if (count > 0) {
-          socketInstance?.emit('project:join', {
-            projectId: key,
-            ...(workspaceSlug ? { workspaceSlug } : {}),
-          })
+        if (count > 0 && socketInstance) {
+          emitJoinProject(socketInstance, key)
         }
       })
     })
   } else {
+    const tokenChanged = lastConnectedToken !== null && lastConnectedToken !== accessToken
     socketInstance.auth = { token: accessToken }
-    if (!socketInstance.connected) {
+    lastConnectedToken = accessToken
+    if (tokenChanged && socketInstance.connected) {
+      socketInstance.disconnect()
+      socketInstance.connect()
+    } else if (!socketInstance.connected) {
       socketInstance.connect()
     }
   }
@@ -83,6 +120,7 @@ export interface ProjectRealtimeEventPayload {
   attachmentId?: string
   action?: string
   actorId?: string
+  rebalanced?: boolean
   task?: any
 }
 
@@ -102,21 +140,38 @@ export function subscribeProjectRealtime(
     return () => {}
   }
 
+  if (isUuid(projectIdOrKey)) {
+    resolvedProjectUuidMap.set(projectIdOrKey, projectIdOrKey)
+  }
+
   const prevCount = joinedProjectCounts.get(projectIdOrKey) || 0
   joinedProjectCounts.set(projectIdOrKey, prevCount + 1)
   if (prevCount === 0) {
-    const workspaceSlug = getActiveWorkspaceSlugFromUrl()
-    socket.emit('project:join', {
-      projectId: projectIdOrKey,
-      ...(workspaceSlug ? { workspaceSlug } : {}),
-    })
+    emitJoinProject(socket, projectIdOrKey)
   }
 
-  const handleTask = (payload: ProjectRealtimeEventPayload) => handlers.onTaskChange?.(payload)
-  const handleSprint = (payload: ProjectRealtimeEventPayload) => handlers.onSprintChange?.(payload)
-  const handleComment = (payload: ProjectRealtimeEventPayload) => handlers.onCommentChange?.(payload)
-  const handleAttachment = (payload: ProjectRealtimeEventPayload) =>
-    handlers.onAttachmentChange?.(payload)
+  // Lọc chặt theo projectId để ngăn sự kiện của dự án khác lọt vào khi người dùng chuyển dự án nhanh
+  const matchesProject = (payload: ProjectRealtimeEventPayload): boolean => {
+    if (!payload?.projectId) return true
+    const expectedUuid = isUuid(projectIdOrKey)
+      ? projectIdOrKey
+      : resolvedProjectUuidMap.get(projectIdOrKey)
+    if (!expectedUuid) return true
+    return payload.projectId === expectedUuid
+  }
+
+  const handleTask = (payload: ProjectRealtimeEventPayload) => {
+    if (matchesProject(payload)) handlers.onTaskChange?.(payload)
+  }
+  const handleSprint = (payload: ProjectRealtimeEventPayload) => {
+    if (matchesProject(payload)) handlers.onSprintChange?.(payload)
+  }
+  const handleComment = (payload: ProjectRealtimeEventPayload) => {
+    if (matchesProject(payload)) handlers.onCommentChange?.(payload)
+  }
+  const handleAttachment = (payload: ProjectRealtimeEventPayload) => {
+    if (matchesProject(payload)) handlers.onAttachmentChange?.(payload)
+  }
 
   socket.on('task:created', handleTask)
   socket.on('task:updated', handleTask)
@@ -138,9 +193,11 @@ export function subscribeProjectRealtime(
     const current = joinedProjectCounts.get(projectIdOrKey) || 1
     if (current <= 1) {
       joinedProjectCounts.delete(projectIdOrKey)
+      const resolvedId = resolvedProjectUuidMap.get(projectIdOrKey)
+      resolvedProjectUuidMap.delete(projectIdOrKey)
       const workspaceSlug = getActiveWorkspaceSlugFromUrl()
       socket.emit('project:leave', {
-        projectId: projectIdOrKey,
+        projectId: resolvedId || projectIdOrKey,
         ...(workspaceSlug ? { workspaceSlug } : {}),
       })
     } else {

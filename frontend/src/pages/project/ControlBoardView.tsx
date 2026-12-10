@@ -15,6 +15,7 @@ import { projectService } from '@/services/projectService'
 import { sprintService } from '@/services/sprintService'
 import { taskService } from '@/services/taskService'
 import { isScrumProject } from '@/utils/projectMethod'
+import { isDateKeyOverdue, getRemainingDaysUntil } from '@/utils/dateFormat'
 import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import { TaskDetailDrawer } from '@/components/project/TaskDetailDrawer'
@@ -57,6 +58,7 @@ export function ControlBoardView() {
   }, [loadData])
 
   useProjectRealtime(project?.id || projectParam, {
+    debounceMs: 250,
     onTaskChange: () => {
       loadData()
     },
@@ -102,33 +104,21 @@ export function ControlBoardView() {
     0,
   )
 
-  const startOfTodayMs = useMemo(() => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  }, [])
-
   const overdueOpenCount = useMemo(
     () =>
       scopedTasks.filter(
-        (t) =>
-          t.status?.category !== 'DONE' &&
-          t.dueDate &&
-          new Date(t.dueDate).getTime() < startOfTodayMs,
+        (t) => t.status?.category !== 'DONE' && isDateKeyOverdue(t.dueDate),
       ).length,
-    [scopedTasks, startOfTodayMs],
+    [scopedTasks],
   )
 
   const activeSprintRemainingDays = activeSprint?.endDate
-    ? Math.ceil(
-        (new Date(activeSprint.endDate).setHours(23, 59, 59, 999) - Date.now()) /
-          (1000 * 60 * 60 * 24),
-      )
+    ? getRemainingDaysUntil(activeSprint.endDate)
     : null
 
   // Việc ưu tiên cao / khẩn cấp hoặc quá hạn chưa hoàn thành
   const priorityAttentionTasks = useMemo(() => {
-    const isOverdue = (t: TaskItem) =>
-      Boolean(t.dueDate && new Date(t.dueDate).getTime() < startOfTodayMs)
+    const isOverdue = (t: TaskItem) => isDateKeyOverdue(t.dueDate)
 
     return scopedTasks
       .filter(
@@ -144,7 +134,7 @@ export function ControlBoardView() {
         return Number(isOverdue(b)) - Number(isOverdue(a))
       })
       .slice(0, 6)
-  }, [scopedTasks, startOfTodayMs])
+  }, [scopedTasks])
 
   // Khối lượng công việc theo thành viên
   const workloadByMember = useMemo(() => {
@@ -193,7 +183,8 @@ export function ControlBoardView() {
   const inProgressPct =
     totalTasks > 0 ? Math.round((inProgressTasks.length / totalTasks) * 100) : 0
   const donePct = totalTasks > 0 ? Math.max(0, 100 - todoPct - inProgressPct) : 0
-  const displayedPoints = isScrum ? activeSprint?.totalPoints || 0 : totalProjectPoints
+  const displayedPoints =
+    isScrum && activeSprint ? activeSprint.totalPoints || 0 : totalProjectPoints
 
   return (
     <div className="flex flex-col gap-5 w-full flex-1 pb-10">
@@ -293,11 +284,7 @@ export function ControlBoardView() {
               {displayedPoints}
             </span>
             <span className="text-xs text-slate-400 truncate">
-              {isScrum
-                ? activeSprint
-                  ? activeSprint.name
-                  : 'chưa có sprint chạy'
-                : 'toàn bảng'}
+              {isScrum && activeSprint ? activeSprint.name : 'toàn dự án'}
             </span>
           </div>
         </div>
@@ -538,9 +525,7 @@ export function ControlBoardView() {
           ) : (
             <div className="divide-y divide-slate-100">
               {priorityAttentionTasks.map((t) => {
-                const isOverdue = Boolean(
-                  t.dueDate && new Date(t.dueDate).getTime() < startOfTodayMs,
-                )
+                const isOverdue = isDateKeyOverdue(t.dueDate)
                 return (
                   <button
                     key={t.id}

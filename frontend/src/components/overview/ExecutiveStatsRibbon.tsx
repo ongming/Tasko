@@ -47,10 +47,12 @@ export const ExecutiveStatsRibbon: React.FC<ExecutiveStatsRibbonProps> = ({ stat
           <span className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
             {stats.tasksToday.count}
           </span>
-          <span className="text-xs text-slate-500 tabular-nums">
-            {stats.tasksToday.highPriorityCount > 0
-              ? `${stats.tasksToday.highPriorityCount} ưu tiên cao`
-              : 'Chưa hoàn thành'}
+          <span className="text-xs text-slate-500 tabular-nums truncate">
+            {stats.tasksToday.dueTodayCount && stats.tasksToday.dueTodayCount > 0
+              ? `${stats.tasksToday.dueTodayCount} hạn hôm nay`
+              : stats.tasksToday.highPriorityCount > 0
+                ? `${stats.tasksToday.highPriorityCount} ưu tiên cao`
+                : 'Chưa hoàn thành'}
           </span>
         </div>
       </div>
@@ -60,6 +62,9 @@ export const ExecutiveStatsRibbon: React.FC<ExecutiveStatsRibbonProps> = ({ stat
         <div className="flex items-center justify-between gap-2 min-w-0">
           <span className="text-xs font-medium text-slate-500 truncate">
             Tiến độ {stats.sprintProgress.sprintName}
+            {stats.sprintProgress.activeSprintCount && stats.sprintProgress.activeSprintCount > 1
+              ? ` (+${stats.sprintProgress.activeSprintCount - 1})`
+              : ''}
           </span>
           <span className="text-[11px] font-mono font-semibold text-slate-700 tabular-nums shrink-0">
             {stats.sprintProgress.hasActiveSprint

@@ -26,6 +26,7 @@ import { KanbanColumn } from '@/components/kanban/KanbanColumn'
 import { useKanbanBoard, type BoardColumn } from '@/hooks/useKanbanBoard'
 import { useProjectPermissions } from '@/hooks/useProjectPermissions'
 import { calculateNewPosition } from '@/utils/dragPosition'
+import { getRemainingDaysUntil } from '@/utils/dateFormat'
 
 export { calculateNewPosition }
 export type { BoardColumn }
@@ -40,7 +41,7 @@ export function KanbanBoardView() {
     project,
     columns,
     displayedColumns,
-    allTasks,
+    executionTasks,
     filteredTasks,
     members,
     workTypes,
@@ -93,7 +94,7 @@ export function KanbanBoardView() {
     <WorkTypeIcon typeName={typeName} />
   )
 
-  const totalTasksCount = allTasks.length
+  const totalTasksCount = executionTasks.length
   const backlogLink =
     workspaceSlug && projectKey
       ? `/${workspaceSlug}/${projectKey}/backlog`
@@ -101,10 +102,7 @@ export function KanbanBoardView() {
 
   const sprintRemainingDays =
     currentSprint?.status === 'ACTIVE' && currentSprint.endDate
-      ? Math.ceil(
-          (new Date(currentSprint.endDate).setHours(23, 59, 59, 999) - Date.now()) /
-            (1000 * 60 * 60 * 24),
-        )
+      ? getRemainingDaysUntil(currentSprint.endDate)
       : null
 
   return (

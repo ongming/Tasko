@@ -159,5 +159,92 @@ describe('NotificationBell - Component Tests', () => {
       })
       expect(screen.getByText('Thông báo trang 1')).toBeInTheDocument()
     })
+
+    it('không ghi đè mất các trang đã Xem thêm khi đóng/mở lại chuông (refresh-head)', async () => {
+      let page1Calls = 0
+      vi.mocked(notificationService.getNotifications).mockImplementation(async (arg?: any) => {
+        const reqPage = typeof arg === 'object' && arg?.page ? arg.page : 1
+        if (reqPage === 1) {
+          page1Calls += 1
+          return {
+            unreadCount: page1Calls >= 3 ? 6 : 5,
+            items:
+              page1Calls >= 3
+                ? [
+                    {
+                      id: 'n-0',
+                      userId: 'u-1',
+                      type: 'DUE_SOON',
+                      title: 'Thông báo mới nhất',
+                      message: 'Mới đẩy lên đầu',
+                      isRead: false,
+                      createdAt: new Date().toISOString(),
+                    },
+                    {
+                      id: 'n-1',
+                      userId: 'u-1',
+                      type: 'ASSIGNED',
+                      title: 'Thông báo trang 1',
+                      message: 'Nội dung 1',
+                      isRead: false,
+                      createdAt: new Date().toISOString(),
+                    },
+                  ]
+                : [
+                    {
+                      id: 'n-1',
+                      userId: 'u-1',
+                      type: 'ASSIGNED',
+                      title: 'Thông báo trang 1',
+                      message: 'Nội dung 1',
+                      isRead: false,
+                      createdAt: new Date().toISOString(),
+                    },
+                  ],
+            meta: { total: 2, page: 1, limit: 1, totalPages: 2, unreadCount: 5 },
+          } as any
+        }
+        return {
+          unreadCount: 5,
+          items: [
+            {
+              id: 'n-2',
+              userId: 'u-1',
+              type: 'COMMENTED',
+              title: 'Thông báo trang 2',
+              message: 'Nội dung 2',
+              isRead: true,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          meta: { total: 2, page: 2, limit: 1, totalPages: 2, unreadCount: 5 },
+        } as any
+      })
+
+      render(
+        <MemoryRouter>
+          <NotificationBell />
+        </MemoryRouter>,
+      )
+
+      const bellBtn = screen.getByRole('button', { name: 'Xem thông báo' })
+      fireEvent.click(bellBtn)
+      await screen.findByText('Thông báo trang 1')
+
+      // Tải thêm trang 2
+      fireEvent.click(await screen.findByRole('button', { name: /Xem thêm/i }))
+      await screen.findByText('Thông báo trang 2')
+
+      // Đóng rồi mở lại (kích hoạt refresh-head giống polling ngầm)
+      fireEvent.click(bellBtn)
+      fireEvent.click(bellBtn)
+
+      await waitFor(() => {
+        expect(screen.getByText('Thông báo mới nhất')).toBeInTheDocument()
+      })
+      // Trang 2 vẫn được giữ nguyên, không bị ghi đè mất
+      expect(screen.getByText('Thông báo trang 1')).toBeInTheDocument()
+      expect(screen.getByText('Thông báo trang 2')).toBeInTheDocument()
+    })
   })
 })

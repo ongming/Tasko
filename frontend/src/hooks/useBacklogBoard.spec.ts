@@ -73,4 +73,48 @@ describe('useBacklogBoard - Custom Hook Tests', () => {
     expect(result.current.filteredTasks).toHaveLength(1)
     expect(result.current.backlogTasks).toHaveLength(1)
   })
+
+  it('loại bỏ task DONE, Subtask và Module khỏi backlogTasks để đồng nhất với Backend', async () => {
+    vi.mocked(taskService.getProjectTasks).mockResolvedValue([
+      {
+        id: 't-open',
+        title: 'Open Backlog Task',
+        taskKey: 'BL-1',
+        sprintId: null,
+        status: { id: 'st-todo', name: 'To Do', category: 'TODO' },
+      },
+      {
+        id: 't-done',
+        title: 'Done Task',
+        taskKey: 'BL-2',
+        sprintId: null,
+        status: { id: 'st-done', name: 'Done', category: 'DONE' },
+      },
+      {
+        id: 't-sub',
+        title: 'Subtask',
+        taskKey: 'BL-3',
+        sprintId: null,
+        parentTaskId: 't-open',
+        status: { id: 'st-todo', name: 'To Do', category: 'TODO' },
+      },
+      {
+        id: 't-mod',
+        title: 'Module Epic',
+        taskKey: 'BL-4',
+        sprintId: null,
+        type: { id: 'wt-mod', name: 'Module', isModule: true },
+        status: { id: 'st-todo', name: 'To Do', category: 'TODO' },
+      },
+    ] as any)
+
+    const { result } = renderHook(() => useBacklogBoard('BL'))
+
+    await waitFor(() => {
+      expect(result.current.tasks).toHaveLength(4)
+    })
+
+    expect(result.current.backlogTasks.map((t) => t.id)).toEqual(['t-open'])
+    expect(result.current.modules.map((m) => m.id)).toEqual(['t-mod'])
+  })
 })

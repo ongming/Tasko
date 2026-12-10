@@ -111,6 +111,27 @@ export class WorkspacesController {
   }
 
   /**
+   * GET /api/v1/workspaces/:wsId/overview - Tổng hợp chỉ số, dự án, công việc cá nhân & năng suất
+   */
+  @Get(':wsId/overview')
+  @RequirePermission('WORKSPACE_PROJECT_VIEW')
+  async getOverview(
+    @CurrentUser('id') userId: string,
+    @Param('wsId') wsId: string,
+    @Query('tzOffsetMinutes') tzOffsetMinutes?: string,
+  ) {
+    const parsedOffset =
+      tzOffsetMinutes !== undefined && tzOffsetMinutes !== ''
+        ? Number.parseInt(tzOffsetMinutes, 10)
+        : undefined;
+    return this.workspacesService.getOverview(
+      userId,
+      wsId,
+      Number.isFinite(parsedOffset) ? parsedOffset : undefined,
+    );
+  }
+
+  /**
    * GET /api/v1/workspaces/:wsId/members - Lấy danh sách thành viên Workspace
    */
   @Get(':wsId/members')

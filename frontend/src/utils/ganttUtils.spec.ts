@@ -113,6 +113,68 @@ describe('ganttUtils - Pure Functions Unit Tests', () => {
       expect(roots[0].task.id).toBe('orphan-1')
       expect(roots[0].depth).toBe(0)
     })
+
+    it('dựng đúng cây 3 tầng Module -> Task -> Subtask và suy diễn tiến độ + khoảng ngày cho Module', () => {
+      const tasks: TaskItem[] = [
+        makeTask({
+          id: 'mod-1',
+          taskKey: 'TSK-1',
+          title: 'Module Thanh toán',
+          type: { id: 'wt-mod', name: 'Module', icon: 'Layers', color: '#8b5cf6', isModule: true },
+          startDate: null,
+          dueDate: null,
+        }),
+        makeTask({
+          id: 'task-1',
+          taskKey: 'TSK-2',
+          title: 'Tích hợp cổng VNPay',
+          moduleId: 'mod-1',
+          status: { id: 'st-done', name: 'Done', category: 'DONE', color: '#10b981' },
+          startDate: null,
+          dueDate: null,
+        }),
+        makeTask({
+          id: 'sub-1',
+          taskKey: 'TSK-3',
+          title: 'Viết webhook nhận IPN',
+          parentTaskId: 'task-1',
+          moduleId: 'mod-1',
+          status: { id: 'st-done', name: 'Done', category: 'DONE', color: '#10b981' },
+          startDate: '2026-11-02',
+          dueDate: '2026-11-06',
+        }),
+        makeTask({
+          id: 'task-2',
+          taskKey: 'TSK-4',
+          title: 'Trang lịch sử giao dịch',
+          moduleId: 'mod-1',
+          status: { id: 'st-todo', name: 'To Do', category: 'TODO', color: '#94a3b8' },
+          startDate: '2026-11-10',
+          dueDate: '2026-11-18',
+        }),
+      ]
+
+      const roots = buildGanttHierarchy(tasks)
+      expect(roots).toHaveLength(1)
+
+      const modNode = roots[0]
+      expect(modNode.task.id).toBe('mod-1')
+      expect(modNode.depth).toBe(0)
+      expect(modNode.isSummary).toBe(true)
+      expect(modNode.children).toHaveLength(2)
+      // 1/2 task con trực tiếp DONE => 50%
+      expect(modNode.progressPercent).toBe(50)
+      // Summary span gom từ Subtask (02/11) đến Task 2 (18/11)
+      expect(modNode.effectiveStartDate).toBe('2026-11-02')
+      expect(modNode.effectiveDueDate).toBe('2026-11-18')
+
+      const task1Node = modNode.children[0]
+      expect(task1Node.task.id).toBe('task-1')
+      expect(task1Node.depth).toBe(1)
+      expect(task1Node.children).toHaveLength(1)
+      expect(task1Node.children[0].task.id).toBe('sub-1')
+      expect(task1Node.children[0].depth).toBe(2)
+    })
   })
 
   describe('calculateGanttBar()', () => {

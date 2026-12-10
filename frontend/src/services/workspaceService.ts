@@ -5,6 +5,7 @@ import type {
   WorkspaceSearchResult,
 } from '@/types/workspace'
 import type { WorkspaceMemberItem } from '@/types/member'
+import type { WorkspaceOverviewResponse } from '@/types/overview'
 
 export const workspaceService = {
   /**
@@ -40,6 +41,17 @@ export const workspaceService = {
     api.get<WorkspaceSearchResult>(
       `/workspaces/${encodeURIComponent(slug)}/search?q=${encodeURIComponent(q)}`
     ),
+
+  /**
+   * Lấy dữ liệu tổng hợp trang Tổng quan (KPI, dự án, công việc cá nhân, năng suất 5 ngày) trong 1 request
+   */
+  getOverview: (wsId: string, tzOffsetMinutes?: number) => {
+    const offset =
+      typeof tzOffsetMinutes === 'number' ? tzOffsetMinutes : -new Date().getTimezoneOffset()
+    return api.get<WorkspaceOverviewResponse>(
+      `/workspaces/${encodeURIComponent(wsId)}/overview?tzOffsetMinutes=${encodeURIComponent(String(offset))}`,
+    )
+  },
 
   /**
    * Lấy danh sách thành viên của workspace
