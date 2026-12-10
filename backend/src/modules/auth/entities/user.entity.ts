@@ -3,21 +3,24 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  UpdateDateColumn,
+  Index,
 } from 'typeorm';
 
 @Entity('users')
+@Index('uq_users_email_lower', { synchronize: false })
 export class User {
   // +id: UUID
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  // +String: email (duy nhất)
+  // +String: email (duy nhất, kết hợp unique index LOWER(email) trong migration)
   @Column({ type: 'varchar', length: 255, unique: true })
   email: string;
 
-  // +String: password_hash (mật khẩu đã băm bằng bcrypt)
-  @Column({ type: 'varchar', length: 255 })
-  password_hash: string;
+  // +String: password_hash (nullable cho tài khoản Google OAuth, ẩn mặc định với select: false)
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
+  password_hash: string | null;
 
   // +String: full_name
   @Column({ type: 'varchar', length: 150 })
@@ -34,5 +37,8 @@ export class User {
   // +DateTime: created_at
   @CreateDateColumn({ type: 'timestamp with time zone' })
   created_at: Date;
-}
 
+  // +DateTime: updated_at
+  @UpdateDateColumn({ type: 'timestamp with time zone' })
+  updated_at: Date;
+}

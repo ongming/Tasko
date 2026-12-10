@@ -14,6 +14,7 @@ import { User } from '../../auth/entities/user.entity.js';
 import type { WorkspaceMember } from './workspace-member.entity.js';
 
 @Entity('workspaces')
+@Index('idx_workspaces_owner_id', ['owner_id'])
 export class Workspace {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -22,7 +23,7 @@ export class Workspace {
   name: string;
 
   @Index('idx_workspaces_slug_unique', { unique: true })
-  @Column({ type: 'varchar', length: 50, unique: true })
+  @Column({ type: 'varchar', length: 50 })
   slug: string;
 
   @Column({ type: 'text', nullable: true })

@@ -7,6 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
   Unique,
+  Index,
   type Relation,
 } from 'typeorm';
 import { Task } from './task.entity.js';
@@ -14,6 +15,7 @@ import { CustomField } from '../../projects/entities/custom-field.entity.js';
 
 @Entity('custom_field_values')
 @Unique(['taskId', 'customFieldId'])
+@Index('idx_custom_field_values_field_id', ['customFieldId'])
 export class CustomFieldValue {
   @PrimaryGeneratedColumn('uuid')
   id: string;

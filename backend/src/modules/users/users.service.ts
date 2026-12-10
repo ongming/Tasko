@@ -66,11 +66,27 @@ export class UsersService {
     };
   }
 
+  private async findUserWithPasswordFlag(userId: string): Promise<User | null> {
+    return this.userRepository.findOne({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        password_hash: true,
+        full_name: true,
+        avatar_url: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      },
+    });
+  }
+
   /**
    * Lấy thông tin hồ sơ người dùng đang đăng nhập
    */
   async getProfile(userId: string): Promise<SanitizedUser> {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+    const user = await this.findUserWithPasswordFlag(userId);
     if (!user) {
       throw new NotFoundException('Không tìm thấy thông tin người dùng.');
     }
@@ -84,7 +100,7 @@ export class UsersService {
     userId: string,
     dto: UpdateProfileDto,
   ): Promise<SanitizedUser> {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+    const user = await this.findUserWithPasswordFlag(userId);
     if (!user) {
       throw new NotFoundException('Không tìm thấy thông tin người dùng.');
     }
@@ -104,7 +120,7 @@ export class UsersService {
     userId: string,
     file: Express.Multer.File,
   ): Promise<SanitizedUser> {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+    const user = await this.findUserWithPasswordFlag(userId);
     if (!user) {
       throw new NotFoundException('Không tìm thấy thông tin người dùng.');
     }
@@ -126,7 +142,7 @@ export class UsersService {
     userId: string,
     dto: ChangePasswordDto,
   ): Promise<{ message: string }> {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+    const user = await this.findUserWithPasswordFlag(userId);
     if (!user) {
       throw new NotFoundException('Không tìm thấy thông tin người dùng.');
     }

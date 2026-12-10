@@ -10,6 +10,7 @@ import {
 import { User } from './user.entity.js';
 
 @Entity('sessions')
+@Index('idx_sessions_expires_at', ['expires_at'])
 export class Session {
   // Mã định danh phiên (UUID) - đóng vai trò Session Family ID
   @PrimaryGeneratedColumn('uuid')

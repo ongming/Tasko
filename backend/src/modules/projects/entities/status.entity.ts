@@ -7,6 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
   Index,
+  Check,
   type Relation,
 } from 'typeorm';
 import { Project } from './project.entity.js';
@@ -19,6 +20,7 @@ export enum StatusCategory {
 
 @Entity('statuses')
 @Index('idx_statuses_project_position', ['project_id', 'position'])
+@Check('chk_statuses_wip_limit_positive', '"wip_limit" IS NULL OR "wip_limit" >= 1')
 export class Status {
   @PrimaryGeneratedColumn('uuid')
   id: string;

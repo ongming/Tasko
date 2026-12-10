@@ -29,6 +29,8 @@ export interface NotificationDataPayload {
 
 @Entity('notifications')
 @Index('idx_notifications_user_read', ['userId', 'isRead'])
+@Index('idx_notifications_user_created', ['userId', 'createdAt'])
+@Index('idx_notifications_type_created', ['type', 'createdAt'])
 export class Notification {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -10,12 +10,13 @@ import {
 import { User } from './user.entity.js';
 
 @Entity('password_reset_tokens')
+@Index('idx_password_reset_tokens_user_used', ['user_id', 'is_used'])
+@Index('idx_password_reset_tokens_expires_at', ['expires_at'])
 export class PasswordResetToken {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  // Mã băm SHA-256 của OTP (dùng để tra cứu và xác thực — không lưu OTP gốc vì lý do bảo mật)
-  @Index({ unique: true })
+  // Mã băm SHA-256 của OTP (KHÔNG đặt UNIQUE trên otp_hash để tránh va chạm giữa các user)
   @Column({ type: 'varchar', length: 255 })
   otp_hash: string;
 
@@ -32,7 +33,6 @@ export class PasswordResetToken {
   @JoinColumn({ name: 'user_id' })
   user: User;
 
-  @Index()
   @Column({ type: 'uuid' })
   user_id: string;
 

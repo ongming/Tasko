@@ -14,7 +14,6 @@ import { Label } from './label.entity.js';
 
 @Entity('task_labels')
 @Unique(['taskId', 'labelId'])
-@Index('idx_task_labels_task', ['taskId'])
 @Index('idx_task_labels_label', ['labelId'])
 export class TaskLabel {
   @PrimaryGeneratedColumn('uuid')

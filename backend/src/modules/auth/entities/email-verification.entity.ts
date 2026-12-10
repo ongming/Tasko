@@ -10,6 +10,7 @@ import {
 import { User } from './user.entity.js';
 
 @Entity('email_verifications')
+@Index('idx_email_verifications_expires_at', ['expires_at'])
 export class EmailVerification {
   @PrimaryGeneratedColumn('uuid')
   id: string;

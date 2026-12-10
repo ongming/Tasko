@@ -8,6 +8,7 @@ import {
   ManyToOne,
   JoinColumn,
   Index,
+  Check,
   type Relation,
 } from 'typeorm';
 import { User } from '../../auth/entities/user.entity.js';
@@ -20,7 +21,15 @@ export enum ProjectMethodology {
 }
 
 @Entity('projects')
-@Index('idx_projects_workspace_key_unique', ['workspace_id', 'key'], { unique: true })
+@Index('uq_projects_ws_key_active', ['workspace_id', 'key'], {
+  unique: true,
+  where: '"deleted_at" IS NULL',
+})
+@Index('idx_projects_owner_id', ['owner_id'])
+@Check(
+  'chk_projects_date_range',
+  '"end_date" IS NULL OR "start_date" IS NULL OR "end_date" >= "start_date"',
+)
 export class Project {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -50,8 +59,19 @@ export class Project {
   @Column({ name: 'end_date', type: 'timestamp with time zone', nullable: true })
   endDate: Date | null;
 
-  @Column({ type: 'jsonb', nullable: true, default: () => "'{}'" })
+  @Column({ type: 'jsonb', default: () => "'{}'" })
   settings: Record<string, any>;
+
+  @Column({
+    name: 'task_sequence',
+    type: 'bigint',
+    default: 0,
+    transformer: {
+      to: (value?: number | string) => value ?? 0,
+      from: (value?: string | number | null) => Number(value ?? 0),
+    },
+  })
+  task_sequence: number;
 
   @Column({ type: 'uuid' })
   workspace_id: string;

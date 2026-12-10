@@ -220,8 +220,20 @@ export class AuthService {
   async login(loginDto: LoginDto): Promise<AuthTokensResult> {
     const { email, password } = loginDto;
 
-    // Tìm User theo email
-    const user = await this.userRepository.findOne({ where: { email } });
+    // Tìm User theo email (chọn rõ password_hash vì cột đặt select: false)
+    const user = await this.userRepository.findOne({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        password_hash: true,
+        full_name: true,
+        avatar_url: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      },
+    });
     if (!user) {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác!');
     }
@@ -230,6 +242,10 @@ export class AuthService {
       throw new ForbiddenException(
         'Tài khoản của bạn chưa được kích hoạt! Vui lòng kiểm tra email để kích hoạt tài khoản trước khi đăng nhập.',
       );
+    }
+
+    if (!user.password_hash) {
+      throw new UnauthorizedException('Email hoặc mật khẩu không chính xác!');
     }
 
     // So sánh mật khẩu người dùng nhập với password_hash trong database

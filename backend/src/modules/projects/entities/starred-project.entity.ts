@@ -6,6 +6,7 @@ import {
   ManyToOne,
   JoinColumn,
   Unique,
+  Index,
   type Relation,
 } from 'typeorm';
 import { User } from '../../auth/entities/user.entity.js';
@@ -13,6 +14,7 @@ import { Project } from './project.entity.js';
 
 @Entity('starred_projects')
 @Unique('uq_starred_projects_user_project', ['userId', 'projectId'])
+@Index('idx_starred_projects_project_id', ['projectId'])
 export class StarredProject {
   @PrimaryGeneratedColumn('uuid')
   id: string;

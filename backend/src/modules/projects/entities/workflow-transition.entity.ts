@@ -7,6 +7,8 @@ import {
   ManyToOne,
   JoinColumn,
   Unique,
+  Index,
+  Check,
   type Relation,
 } from 'typeorm';
 import { Workflow } from './workflow.entity.js';
@@ -14,6 +16,9 @@ import { Status } from './status.entity.js';
 
 @Entity('workflow_transitions')
 @Unique(['workflowId', 'fromStatusId', 'toStatusId'])
+@Index('idx_workflow_transitions_from_status', ['fromStatusId'])
+@Index('idx_workflow_transitions_to_status', ['toStatusId'])
+@Check('chk_workflow_transitions_distinct_status', '"from_status_id" <> "to_status_id"')
 export class WorkflowTransition {
   @PrimaryGeneratedColumn('uuid')
   id: string;

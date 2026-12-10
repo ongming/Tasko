@@ -7,12 +7,14 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
+  Index,
   type Relation,
 } from 'typeorm';
 import { Project } from './project.entity.js';
 import { WorkflowTransition } from './workflow-transition.entity.js';
 
 @Entity('workflows')
+@Index('idx_workflows_project_id', ['projectId'])
 export class Workflow {
   @PrimaryGeneratedColumn('uuid')
   id: string;

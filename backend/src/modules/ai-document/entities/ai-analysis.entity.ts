@@ -44,6 +44,8 @@ export interface AiSuggestedTaskItem {
 
 @Entity('ai_analyses')
 @Index('idx_ai_analyses_project_created', ['project_id', 'created_at'])
+@Index('idx_ai_analyses_user_id', ['user_id'])
+@Index('idx_ai_analyses_project_status_created', ['project_id', 'status', 'created_at'])
 export class AiAnalysis {
   @PrimaryGeneratedColumn('uuid')
   id: string;

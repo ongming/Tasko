@@ -7,6 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
   Index,
+  Check,
   type Relation,
 } from 'typeorm';
 import { Project } from '../../projects/entities/project.entity.js';
@@ -19,6 +20,14 @@ export enum SprintStatus {
 
 @Entity('sprints')
 @Index('idx_sprints_project_status', ['project_id', 'status'])
+@Index('uq_sprints_one_active_per_project', ['project_id'], {
+  unique: true,
+  where: `"status" = 'ACTIVE'`,
+})
+@Check(
+  'chk_sprints_date_range',
+  '"end_date" IS NULL OR "start_date" IS NULL OR "end_date" >= "start_date"',
+)
 export class Sprint {
   @PrimaryGeneratedColumn('uuid')
   id: string;

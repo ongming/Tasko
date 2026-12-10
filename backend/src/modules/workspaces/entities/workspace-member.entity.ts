@@ -16,11 +16,11 @@ import { Role } from '../../rbac/entities/role.entity.js';
 
 @Entity('workspace_members')
 @Unique('idx_workspace_members_unique', ['workspace_id', 'user_id'])
+@Index('idx_workspace_members_role_id', ['roleId'])
 export class WorkspaceMember {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Index('idx_workspace_members_workspace_id')
   @Column({ type: 'uuid' })
   workspace_id: string;
 

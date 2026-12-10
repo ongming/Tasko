@@ -3,12 +3,14 @@ import {
   ManyToOne,
   JoinColumn,
   PrimaryColumn,
+  Index,
   type Relation,
 } from 'typeorm';
 import { Role } from './role.entity.js';
 import { Permission } from './permission.entity.js';
 
 @Entity('role_permissions')
+@Index('idx_role_permissions_permission_id', ['permission_id'])
 export class RolePermission {
   @PrimaryColumn({ type: 'uuid', name: 'role_id' })
   role_id: string;

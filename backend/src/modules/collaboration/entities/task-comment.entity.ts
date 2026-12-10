@@ -15,6 +15,7 @@ import { User } from '../../auth/entities/user.entity.js';
 
 @Entity('task_comments')
 @Index('idx_task_comments_task_created', ['task_id', 'created_at'])
+@Index('idx_task_comments_user_id', ['user_id'])
 export class TaskComment {
   @PrimaryGeneratedColumn('uuid')
   id: string;

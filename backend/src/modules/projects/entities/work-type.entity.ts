@@ -14,6 +14,7 @@ import { Workflow } from './workflow.entity.js';
 
 @Entity('work_types')
 @Index('idx_work_types_project', ['project_id'])
+@Index('idx_work_types_workflow_id', ['workflowId'])
 export class WorkType {
   @PrimaryGeneratedColumn('uuid')
   id: string;

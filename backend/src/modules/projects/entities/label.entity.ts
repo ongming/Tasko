@@ -15,6 +15,7 @@ import { TaskLabel } from './task-label.entity.js';
 
 @Entity('labels')
 @Index('idx_labels_project', ['projectId'])
+@Index('uq_labels_project_name_lower', { synchronize: false })
 export class Label {
   @PrimaryGeneratedColumn('uuid')
   id: string;

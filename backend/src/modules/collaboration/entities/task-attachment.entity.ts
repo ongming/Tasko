@@ -13,6 +13,7 @@ import { User } from '../../auth/entities/user.entity.js';
 
 @Entity('task_attachments')
 @Index('idx_task_attachments_task_created', ['task_id', 'created_at'])
+@Index('idx_task_attachments_user_id', ['user_id'])
 export class TaskAttachment {
   @PrimaryGeneratedColumn('uuid')
   id: string;

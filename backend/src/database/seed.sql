@@ -2,7 +2,7 @@
 -- TASKO — DỮ LIỆU MẪU TOÀN DIỆN (POSTGRESQL 15+ / TYPEORM SCHEMA)
 -- =============================================================================
 -- Mô tả:
---   * 5 Roles + 9 Permissions RBAC (khớp 100% RbacSeederService)
+--   * 5 Roles + 10 Permissions RBAC (khớp 100% RbacSeederService)
 --   * 12 Users (mật khẩu chung: Tasko@123456 — bcrypt cost 10 thật)
 --   * 3 Workspaces + 23 Workspace Members
 --   * 6 Projects (2 SCRUM, 2 SCRUMBAN, 2 KANBAN) + 41 Project Members
@@ -15,7 +15,7 @@
 -- =============================================================================
 
 -- Bỏ comment dòng dưới đây nếu muốn XÓA SẠCH dữ liệu cũ trước khi nạp lại từ đầu:
--- TRUNCATE TABLE custom_field_values, tasks, sprints, custom_fields, workflow_transitions, workflows, work_types, statuses, project_members, projects, workspace_members, workspaces, sessions, email_verifications, password_reset_tokens, users RESTART IDENTITY CASCADE;
+-- TRUNCATE TABLE notifications, task_attachments, task_comments, ai_analyses, starred_projects, task_labels, labels, custom_field_values, tasks, sprints, custom_fields, workflow_transitions, workflows, work_types, statuses, project_members, projects, workspace_members, workspaces, sessions, email_verifications, password_reset_tokens, users RESTART IDENTITY CASCADE;
 
 BEGIN;
 
@@ -31,7 +31,8 @@ INSERT INTO permissions (id, code, description) VALUES
   ('00000001-0000-4000-8000-000000000006', 'SPRINT_MANAGE', 'Tạo, bắt đầu và hoàn thành Sprint'),
   ('00000001-0000-4000-8000-000000000007', 'TASK_WRITE', 'Tạo và chỉnh sửa Task'),
   ('00000001-0000-4000-8000-000000000008', 'COLLAB_AND_AI_USE', 'Sử dụng tính năng cộng tác và AI'),
-  ('00000001-0000-4000-8000-000000000009', 'PROJECT_VIEW_ONLY', 'Chỉ xem dự án')
+  ('00000001-0000-4000-8000-000000000009', 'PROJECT_VIEW_ONLY', 'Chỉ xem dự án'),
+  ('00000001-0000-4000-8000-000000000010', 'WORKSPACE_PROJECT_CREATE', 'Tạo dự án mới trong workspace')
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO roles (id, name, scope, description) VALUES
@@ -47,6 +48,7 @@ SELECT r.id, p.id FROM (VALUES
   ('ADMIN', 'WORKSPACE', 'WORKSPACE_ADMIN'),
   ('ADMIN', 'WORKSPACE', 'WORKSPACE_MEMBER_MANAGE'),
   ('ADMIN', 'WORKSPACE', 'WORKSPACE_PROJECT_VIEW'),
+  ('ADMIN', 'WORKSPACE', 'WORKSPACE_PROJECT_CREATE'),
   ('ADMIN', 'WORKSPACE', 'PROJECT_CONFIGURE'),
   ('ADMIN', 'WORKSPACE', 'PROJECT_MANAGE'),
   ('ADMIN', 'WORKSPACE', 'SPRINT_MANAGE'),

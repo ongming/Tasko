@@ -9,6 +9,7 @@ import {
   OneToMany,
   JoinColumn,
   Index,
+  Check,
   type Relation,
 } from 'typeorm';
 import { Project } from '../../projects/entities/project.entity.js';
@@ -28,6 +29,24 @@ export enum TaskPriority {
 @Entity('tasks')
 @Index('idx_tasks_project_sprint', ['project_id', 'sprint_id'])
 @Index('idx_tasks_project_key_unique', ['project_id', 'task_key'], { unique: true })
+@Index('idx_tasks_project_status_active', ['project_id', 'status_id'], {
+  where: '"deleted_at" IS NULL',
+})
+@Index('idx_tasks_assignee_active', ['assignee_id'], {
+  where: '"deleted_at" IS NULL',
+})
+@Index('idx_tasks_due_date_active', ['due_date'], {
+  where: '"deleted_at" IS NULL AND "assignee_id" IS NOT NULL',
+})
+@Index('idx_tasks_parent_task_id', ['parent_task_id'])
+@Index('idx_tasks_module_id', ['module_id'])
+@Index('idx_tasks_type_id', ['type_id'])
+@Index('idx_tasks_reporter_id', ['reporter_id'])
+@Check('chk_tasks_story_points_non_negative', '"story_points" IS NULL OR "story_points" >= 0')
+@Check('chk_tasks_estimated_hours_non_negative', '"estimated_hours" IS NULL OR "estimated_hours" >= 0')
+@Check('chk_tasks_no_self_parent', '"parent_task_id" IS NULL OR "parent_task_id" <> "id"')
+@Check('chk_tasks_no_self_module', '"module_id" IS NULL OR "module_id" <> "id"')
+@Check('chk_tasks_date_range', '"due_date" IS NULL OR "start_date" IS NULL OR "due_date" >= "start_date"')
 export class Task {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -119,7 +138,7 @@ export class Task {
   @OneToMany(() => TaskLabel, (tl) => tl.task)
   taskLabels: Relation<TaskLabel[]>;
 
-  @Column({ name: 'estimated_hours', type: 'numeric', precision: 5, scale: 2, nullable: true })
+  @Column({ name: 'estimated_hours', type: 'numeric', precision: 8, scale: 2, nullable: true })
   estimated_hours: number | null;
 
   @Column({ name: 'start_date', type: 'timestamp with time zone', nullable: true })
@@ -127,6 +146,9 @@ export class Task {
 
   @Column({ name: 'due_date', type: 'timestamp with time zone', nullable: true })
   due_date: Date | null;
+
+  @Column({ name: 'completed_at', type: 'timestamp with time zone', nullable: true })
+  completed_at: Date | null;
 
   @CreateDateColumn({ type: 'timestamp with time zone' })
   created_at: Date;

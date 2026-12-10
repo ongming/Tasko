@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
   type Relation,
 } from 'typeorm';
 import { Project } from './project.entity.js';
@@ -18,6 +19,8 @@ export enum CustomFieldType {
 }
 
 @Entity('custom_fields')
+@Index('idx_custom_fields_project_id', ['projectId'])
+@Index('uq_custom_fields_project_name_lower', { synchronize: false })
 export class CustomField {
   @PrimaryGeneratedColumn('uuid')
   id: string;

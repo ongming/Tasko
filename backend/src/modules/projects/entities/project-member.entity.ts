@@ -20,6 +20,8 @@ export enum ProjectRole {
 
 @Entity('project_members')
 @Index('idx_project_members_project_user_unique', ['project_id', 'user_id'], { unique: true })
+@Index('idx_project_members_user_id', ['user_id'])
+@Index('idx_project_members_role_id', ['roleId'])
 export class ProjectMember {
   @PrimaryGeneratedColumn('uuid')
   id: string;
