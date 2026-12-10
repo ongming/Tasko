@@ -109,7 +109,7 @@ export function KanbanBoardView() {
     <div className="flex flex-col gap-4 w-full flex-1">
       {/* Thông báo lỗi / Rollback Banner khi vi phạm ràng buộc */}
       {errorMessage && (
-        <div className="flex items-center justify-between gap-3 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium shadow-2xs animate-in fade-in slide-in-from-top-1 duration-150">
+        <div className="flex items-center justify-between gap-3 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-md text-xs font-medium animate-in fade-in slide-in-from-top-1 duration-150">
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             <span className="truncate">{errorMessage}</span>
@@ -127,7 +127,7 @@ export function KanbanBoardView() {
 
       {/* Cảnh báo khi kéo ngược trạng thái ngoài luồng quy trình */}
       {warningMessage && (
-        <div className="flex items-center justify-between gap-3 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-medium shadow-2xs animate-in fade-in slide-in-from-top-1 duration-150">
+        <div className="flex items-center justify-between gap-3 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-md text-xs font-medium animate-in fade-in slide-in-from-top-1 duration-150">
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span className="truncate">{warningMessage}</span>
@@ -190,7 +190,7 @@ export function KanbanBoardView() {
 
                   {sprintRemainingDays !== null && (
                     <span
-                      className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11px] font-semibold border ${
+                      className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-[11px] font-semibold border tabular-nums ${
                         sprintRemainingDays < 0
                           ? 'bg-rose-50 text-rose-700 border-rose-200'
                           : sprintRemainingDays <= 2
@@ -223,13 +223,13 @@ export function KanbanBoardView() {
               ) : canManageSprint ? (
                 <Link
                   to={backlogLink}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 text-xs font-semibold shadow-2xs transition-all"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 text-xs font-semibold transition-colors"
                 >
                   <Play className="w-3 h-3 fill-indigo-700" />
                   <span>Bắt đầu Sprint tại Backlog</span>
                 </Link>
               ) : (
-                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200/80 bg-slate-50 text-slate-500 text-xs font-medium">
+                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-slate-200 bg-slate-50 text-slate-500 text-xs font-medium">
                   Chưa có Sprint đang chạy
                 </span>
               )}
@@ -258,7 +258,7 @@ export function KanbanBoardView() {
       )}
 
       {isViewingCompletedSprint && (
-        <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+        <div className="flex items-center gap-2 px-3.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-600">
           <Info className="w-4 h-4 text-indigo-500 shrink-0" />
           <span>
             Bạn đang xem lại Sprint đã hoàn thành <strong>{currentSprint?.name}</strong> (chế độ chỉ đọc).
@@ -268,8 +268,8 @@ export function KanbanBoardView() {
 
       {/* 3. Kanban Board Canvas hoặc Empty State cho Scrum chưa có Sprint */}
       {!isLoading && isStrictScrum && startedSprints.length === 0 ? (
-        <div className="py-16 px-6 bg-white rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col items-center justify-center text-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+        <div className="py-14 px-6 bg-white rounded-lg border border-slate-200 flex flex-col items-center justify-center text-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
             <Play className="w-5 h-5" />
           </div>
           <div className="max-w-md">
@@ -283,7 +283,7 @@ export function KanbanBoardView() {
           {canManageSprint && (
             <Link
               to={backlogLink}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-all"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
             >
               <Play className="w-3.5 h-3.5 fill-white" />
               <span>Đi tới Backlog để bắt đầu Sprint</span>

@@ -292,7 +292,7 @@ export function BacklogView() {
                     <span className="font-bold text-sm text-slate-900 tracking-tight">
                       Kho Backlog
                     </span>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 tabular-nums">
                       {backlogTasks.length} công việc
                     </span>
                     <span className="text-[11px] text-slate-400">
@@ -338,19 +338,19 @@ export function BacklogView() {
                             if (e.key === 'Enter') handleQuickCreateTask(null)
                             if (e.key === 'Escape') setIsAddingTaskFor(null)
                           }}
-                          className="flex-1 text-xs px-3 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 shadow-2xs"
+                          className="flex-1 text-xs px-3 py-1.5 bg-white border border-slate-200 rounded-md focus:outline-none focus:border-indigo-500"
                         />
                         <button
                           type="button"
                           onClick={() => handleQuickCreateTask(null)}
-                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-2xs"
+                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-xs font-semibold"
                         >
                           Thêm
                         </button>
                         <button
                           type="button"
                           onClick={() => setIsAddingTaskFor(null)}
-                          className="px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-200/60 rounded-lg"
+                          className="px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-200/60 rounded-md"
                         >
                           Hủy
                         </button>
@@ -378,7 +378,7 @@ export function BacklogView() {
 
             {/* 4. Lịch sử các Sprint đã hoàn thành (Thu gọn mặc định) */}
             {completedSprints.length > 0 && (
-              <div className="rounded-xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
+              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setShowCompletedSprints((prev) => !prev)}

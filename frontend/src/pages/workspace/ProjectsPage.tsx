@@ -65,7 +65,7 @@ export function ProjectsPage() {
         {canCreateProject && (
           <Link
             to={`/${workspaceSlug || 'workspace'}/projects/new`}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-xs transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>Tạo dự án mới</span>
@@ -79,12 +79,12 @@ export function ProjectsPage() {
           <span className="text-xs">Đang tải danh sách dự án...</span>
         </div>
       ) : projects.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-12 flex flex-col items-center justify-center text-center">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
-            <FolderKanban className="w-7 h-7" />
+        <div className="bg-white rounded-lg border border-slate-200 p-12 flex flex-col items-center justify-center text-center">
+          <div className="w-11 h-11 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center mb-3.5">
+            <FolderKanban className="w-5 h-5" />
           </div>
-          <h2 className="text-lg font-bold text-slate-800">Chưa có dự án nào</h2>
-          <p className="text-sm text-slate-500 max-w-md mt-1 mb-6">
+          <h2 className="text-base font-bold text-slate-800">Chưa có dự án nào</h2>
+          <p className="text-xs sm:text-sm text-slate-500 max-w-md mt-1 mb-5">
             {canCreateProject
               ? 'Bắt đầu bằng cách tạo dự án đầu tiên để quản lý các đầu việc, bảng Kanban, chu kỳ Sprint và phân quyền thành viên.'
               : 'Bạn chưa được thêm vào dự án nào trong không gian làm việc này. Vui lòng liên hệ Quản trị viên để được phân công.'}
@@ -92,7 +92,7 @@ export function ProjectsPage() {
           {canCreateProject && (
             <Link
               to={`/${workspaceSlug || 'workspace'}/projects/new`}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-xs transition-colors"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>Tạo dự án mới</span>
@@ -104,7 +104,7 @@ export function ProjectsPage() {
           {projects.map((proj) => (
             <div
               key={proj.id}
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between"
+              className="bg-white p-5 rounded-lg border border-slate-200 hover:border-slate-300 hover:shadow-xs transition-all flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between mb-3">

@@ -89,15 +89,18 @@ export const SprintSection: React.FC<SprintSectionProps> = ({
             <span className="font-bold text-sm text-slate-900 tracking-tight">{sprint.name}</span>
 
             <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wide ${
                 isActive
-                  ? 'bg-indigo-600 text-white shadow-2xs'
+                  ? 'bg-indigo-600 text-white'
                   : isCompleted
                     ? 'bg-slate-200 text-slate-700'
                     : 'bg-amber-100 text-amber-800'
               }`}
             >
-              {isActive ? '⚡ ĐANG CHẠY' : isCompleted ? '🏆 ĐÃ HOÀN THÀNH' : 'LÊN KẾ HOẠCH'}
+              {isActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />}
+              <span>
+                {isActive ? 'Đang chạy' : isCompleted ? 'Đã hoàn thành' : 'Lên kế hoạch'}
+              </span>
             </span>
 
             {sprint.startDate && sprint.endDate && (

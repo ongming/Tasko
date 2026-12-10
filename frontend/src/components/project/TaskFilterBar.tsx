@@ -96,7 +96,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Tìm theo tiêu đề hoặc mã công việc..."
             aria-label="Tìm kiếm công việc"
-            className="w-full h-8 pl-8 pr-7 bg-white border border-slate-200/90 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all shadow-2xs"
+            className="w-full h-8 pl-8 pr-7 bg-white border border-slate-200 hover:border-slate-300 rounded-md text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 transition-colors"
           />
           {searchInput && (
             <button
@@ -117,10 +117,10 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
           <button
             type="button"
             onClick={handleToggleMyTasks}
-            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-2xs border ${
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer border ${
               isMyTasksActive
-                ? 'bg-indigo-50 text-indigo-700 border-indigo-200 ring-1 ring-indigo-100'
-                : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50'
+                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
             }`}
           >
             <User className="w-3.5 h-3.5" />
@@ -209,7 +209,12 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
         {/* Bộ lọc Module */}
         {modules.length > 0 && (
           <Select
-            className="w-auto min-w-[140px] h-8 text-xs font-medium bg-white border-slate-200 shadow-2xs"
+            className="min-w-[140px]"
+            buttonClassName={
+              filters.moduleId
+                ? 'border-indigo-300 text-indigo-700 font-semibold bg-indigo-50/40'
+                : 'text-slate-600'
+            }
             value={filters.moduleId || ''}
             onChange={(val) => onFilterChange({ ...filters, moduleId: val || undefined })}
             options={[
@@ -225,7 +230,12 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
         {/* Bộ lọc Nhãn */}
         {labels.length > 0 && (
           <Select
-            className="w-auto min-w-[130px] h-8 text-xs font-medium bg-white border-slate-200 shadow-2xs"
+            className="min-w-[130px]"
+            buttonClassName={
+              filters.labelId
+                ? 'border-indigo-300 text-indigo-700 font-semibold bg-indigo-50/40'
+                : 'text-slate-600'
+            }
             value={filters.labelId || ''}
             onChange={(val) => onFilterChange({ ...filters, labelId: val || undefined })}
             options={[
@@ -243,7 +253,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
           <button
             type="button"
             onClick={handleClearFilters}
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer border border-rose-200"
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer border border-rose-200"
             title="Xóa tất cả điều kiện lọc"
           >
             <RotateCcw className="w-3 h-3" />

@@ -496,22 +496,22 @@ export function CalendarView() {
       <div className="flex items-center justify-between flex-wrap gap-3 py-1">
         {/* Bên trái: Điều hướng tháng */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center bg-white border border-slate-200/90 rounded-lg p-0.5 shadow-2xs">
+          <div className="flex items-center bg-white border border-slate-200 rounded-md p-0.5">
             <button
               type="button"
               onClick={handlePrevMonth}
-              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
               title="Tháng trước"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-xs font-bold text-slate-800 px-3 select-none">
+            <span className="text-xs font-bold text-slate-800 px-2.5 select-none tabular-nums">
               Tháng {month + 1}, {year}
             </span>
             <button
               type="button"
               onClick={handleNextMonth}
-              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
               title="Tháng sau"
             >
               <ChevronRight className="w-4 h-4" />
@@ -521,7 +521,7 @@ export function CalendarView() {
           <button
             type="button"
             onClick={handleToday}
-            className="h-8 px-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs transition-all cursor-pointer"
+            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
           >
             Hôm nay
           </button>
@@ -539,10 +539,10 @@ export function CalendarView() {
             <button
               type="button"
               onClick={() => setShowUnscheduled((prev) => !prev)}
-              className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs ${
+              className={`h-8 px-2.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                 showUnscheduled
                   ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                  : 'bg-white border-slate-200/80 text-slate-700 hover:bg-slate-50'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
               <CalendarOff className="w-3.5 h-3.5" />
@@ -569,7 +569,7 @@ export function CalendarView() {
           onDragCancel={canWriteTask ? handleDragCancel : undefined}
         >
           <div className="flex flex-col lg:flex-row gap-4 items-start">
-            <div className="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col">
+            <div className="flex-1 min-w-0 w-full bg-white rounded-lg border border-slate-200 overflow-hidden flex flex-col">
               {/* Header 7 Ngày trong tuần */}
               <div className="grid grid-cols-7 border-b border-slate-200/80 bg-slate-50/70 text-center py-2 text-xs font-bold text-slate-600 select-none">
                 {weekDays.map((day) => (
@@ -605,7 +605,7 @@ export function CalendarView() {
             </div>
 
             {showUnscheduled && unscheduledTasks.length > 0 && (
-              <aside className="w-full lg:w-64 shrink-0 bg-white rounded-xl border border-slate-200/80 shadow-2xs p-3 h-fit self-start">
+              <aside className="w-full lg:w-64 shrink-0 bg-white rounded-lg border border-slate-200 p-3 h-fit self-start">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-slate-800">
                     Chưa lên lịch ({unscheduledTasks.length})

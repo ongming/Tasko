@@ -13,7 +13,7 @@ export const ExecutiveStatsRibbon: React.FC<ExecutiveStatsRibbonProps> = ({ stat
   return (
     <section
       aria-label="Chỉ số điều hành"
-      className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 mt-4"
+      className="bg-white rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 mt-4"
     >
       {/* 1. Dự án đang kích hoạt */}
       <div className="p-4 sm:px-5 flex flex-col justify-between gap-2">

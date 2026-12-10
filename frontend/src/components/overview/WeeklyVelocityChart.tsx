@@ -10,7 +10,7 @@ export const WeeklyVelocityChart: React.FC<WeeklyVelocityChartProps> = ({ veloci
   const totalTasks = velocity.reduce((acc, curr) => acc + (curr.isProjected ? 0 : curr.tasks), 0)
 
   return (
-    <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col gap-3">
+    <div className="bg-white p-4 sm:p-5 rounded-lg border border-slate-200 flex flex-col gap-3">
       <div className="flex items-start justify-between">
         <div>
           <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
@@ -23,7 +23,7 @@ export const WeeklyVelocityChart: React.FC<WeeklyVelocityChartProps> = ({ veloci
           </p>
         </div>
         {totalTasks > 0 && (
-          <span className="inline-flex items-center gap-1 text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-semibold border border-emerald-100">
+          <span className="inline-flex items-center gap-1 text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-semibold border border-emerald-100">
             <TrendingUp className="w-3.5 h-3.5" />
             Vận tốc tuần
           </span>

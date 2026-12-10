@@ -35,7 +35,7 @@ export const NoWorkspaceEmptyState: React.FC<NoWorkspaceEmptyStateProps> = ({
         <button
           type="button"
           onClick={onOpenCreateWorkspace}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold shadow-sm hover:shadow transition-all duration-150 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold transition-colors duration-150 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Tạo không gian làm việc</span>

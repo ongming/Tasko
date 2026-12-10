@@ -97,9 +97,9 @@ export function ProjectSettingsPage() {
         : `/workspace/board?project=${encodeURIComponent(projectParam)}`
 
     return (
-      <div className="max-w-xl my-8 rounded-2xl border border-amber-200/90 bg-white p-6 shadow-2xs flex flex-col items-start gap-3">
-        <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
-          <ShieldAlert className="w-5 h-5" />
+      <div className="max-w-xl my-8 rounded-lg border border-amber-200 bg-white p-6 flex flex-col items-start gap-3">
+        <div className="w-9 h-9 rounded-md bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
+          <ShieldAlert className="w-4.5 h-4.5" />
         </div>
         <div>
           <h2 className="text-base font-bold text-slate-900">Không có quyền cấu hình dự án</h2>
@@ -109,7 +109,7 @@ export function ProjectSettingsPage() {
         </div>
         <Link
           to={boardPath}
-          className="inline-flex items-center px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+          className="inline-flex items-center px-3.5 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
         >
           Quay lại Bảng công việc
         </Link>
@@ -136,7 +136,7 @@ export function ProjectSettingsPage() {
       {/* Thông báo Feedback */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-xl flex items-center justify-between text-xs font-semibold border ${
+          className={`px-4 py-2.5 rounded-md flex items-center justify-between text-xs font-semibold border ${
             feedback.type === 'success'
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
               : 'bg-rose-50 text-rose-800 border-rose-200'

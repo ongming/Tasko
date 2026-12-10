@@ -66,15 +66,15 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         role="alert"
         className="w-full min-h-[260px] flex items-center justify-center p-6"
       >
-        <div className="max-w-md w-full bg-white border border-rose-200/80 rounded-2xl shadow-sm p-6 text-center flex flex-col items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white border border-rose-200 rounded-lg p-6 text-center flex flex-col items-center gap-3">
+          <div className="w-10 h-10 rounded-md bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center">
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
             <h2 className="text-sm font-bold text-slate-900">{title}</h2>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">{description}</p>
             {this.state.errorMessage && (
-              <p className="mt-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] font-mono text-slate-600 break-words">
+              <p className="mt-2 px-3 py-1.5 rounded-md bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-600 break-words">
                 {this.state.errorMessage}
               </p>
             )}
@@ -83,7 +83,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleReset}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Thử lại</span>
@@ -91,7 +91,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleReloadPage}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
             >
               <span>Tải lại trang</span>
             </button>

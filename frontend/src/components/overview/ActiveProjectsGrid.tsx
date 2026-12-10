@@ -37,9 +37,9 @@ export const ActiveProjectsGrid: React.FC<ActiveProjectsGridProps> = ({
       </div>
 
       {projects.length === 0 ? (
-        <div className="bg-white rounded-xl p-7 border border-slate-200/80 shadow-2xs flex flex-col items-center justify-center text-center">
-          <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2.5">
-            <FolderKanban className="w-5 h-5" />
+        <div className="bg-white rounded-lg p-7 border border-slate-200 flex flex-col items-center justify-center text-center">
+          <div className="w-9 h-9 rounded-md bg-slate-100 flex items-center justify-center text-slate-400 mb-2.5">
+            <FolderKanban className="w-4.5 h-4.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-800">Chưa có dự án nào</h3>
           <p className="text-xs text-slate-500 max-w-sm mt-1 mb-4">
@@ -50,7 +50,7 @@ export const ActiveProjectsGrid: React.FC<ActiveProjectsGridProps> = ({
           {canCreateProject && (
             <Link
               to={createProjectRoute}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
             >
               <PlusCircle className="w-4 h-4" />
               <span>Tạo dự án mới</span>
@@ -77,7 +77,7 @@ export const ActiveProjectsGrid: React.FC<ActiveProjectsGridProps> = ({
             return (
               <div
                 key={proj.id}
-                className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3 hover:border-slate-300 hover:shadow-xs transition-all"
+                className="bg-white rounded-lg p-4 border border-slate-200 flex flex-col justify-between gap-3 hover:border-slate-300 transition-colors"
               >
                 <div className="flex flex-col gap-2 min-w-0">
                   {/* Hàng 1: Key dự án + 1 nhãn phương pháp (không lặp chữ) */}
@@ -95,7 +95,7 @@ export const ActiveProjectsGrid: React.FC<ActiveProjectsGridProps> = ({
                       </span>
                     </div>
                     <span
-                      className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border whitespace-nowrap shrink-0 ${badgeStyles}`}
+                      className={`text-[11px] px-1.5 py-0.5 rounded font-semibold border whitespace-nowrap shrink-0 ${badgeStyles}`}
                     >
                       {proj.statusTag}
                     </span>

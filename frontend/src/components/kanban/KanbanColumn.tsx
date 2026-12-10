@@ -53,11 +53,11 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   return (
     <div
       ref={setNodeRef}
-      className={`w-[280px] min-w-[280px] shrink-0 p-2.5 rounded-xl transition-all flex flex-col gap-2 h-fit self-start ${
+      className={`w-[280px] min-w-[280px] shrink-0 p-2.5 rounded-lg transition-colors flex flex-col gap-2 h-fit self-start ${
         isOver
-          ? 'bg-indigo-50/50 border-2 border-indigo-400 ring-2 ring-indigo-100 shadow-sm'
+          ? 'bg-indigo-50/50 border-2 border-indigo-400 ring-2 ring-indigo-100'
           : isOverLimit
-          ? 'bg-slate-100/70 border border-rose-200/90 shadow-2xs'
+          ? 'bg-slate-100/70 border border-rose-200/90'
           : `${column.wrapperClass}`
       }`}
     >
@@ -72,7 +72,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           {/* Huy hiệu số lượng thẻ & WIP Limit */}
           <span
             title={hasWipLimit ? `Giới hạn WIP: ${column.wipLimit}` : undefined}
-            className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold transition-all ${
+            className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums transition-colors ${
               isOverLimit
                 ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-200'
                 : column.countBadgeClass
@@ -195,7 +195,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             setQuickTaskTitle('')
           }}
           aria-label={`Thêm công việc vào cột ${column.title}`}
-          className="w-full h-8 mt-1 flex items-center justify-center rounded-lg bg-slate-200/50 hover:bg-slate-200/80 text-slate-500 hover:text-slate-700 border border-slate-200/60 transition-colors cursor-pointer select-none"
+          className="w-full h-7.5 mt-0.5 flex items-center justify-center rounded-md bg-slate-200/50 hover:bg-slate-200/80 text-slate-500 hover:text-slate-700 border border-slate-200/70 transition-colors cursor-pointer select-none"
           title="Thêm thẻ mới vào cột này"
         >
           <Plus className="w-4 h-4" />

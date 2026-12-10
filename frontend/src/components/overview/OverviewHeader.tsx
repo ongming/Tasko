@@ -47,7 +47,7 @@ export const OverviewHeader: React.FC<OverviewHeaderProps> = ({
       <div className="flex items-center gap-2.5 flex-wrap">
         <Link
           to={boardRoute}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 bg-white text-slate-700 font-medium text-sm rounded-lg border border-slate-200/90 shadow-2xs hover:bg-slate-50 hover:text-slate-900 transition-all"
+          className="inline-flex items-center gap-1.5 h-8.5 px-3 bg-white text-slate-700 font-medium text-xs sm:text-sm rounded-md border border-slate-200 hover:bg-slate-50 hover:text-slate-900 transition-colors"
         >
           <span>{hasProjects ? 'Mở dự án gần nhất' : 'Danh sách dự án'}</span>
           <ArrowUpRight className="w-4 h-4 text-slate-400" />
@@ -56,7 +56,7 @@ export const OverviewHeader: React.FC<OverviewHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenCreateTask}
-            className="inline-flex items-center gap-1.5 h-9 px-4 bg-indigo-600 text-white font-medium text-sm rounded-lg shadow-2xs hover:bg-indigo-700 transition-all active:scale-[0.98] cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-8.5 px-3.5 bg-indigo-600 text-white font-medium text-xs sm:text-sm rounded-md hover:bg-indigo-700 transition-colors active:scale-[0.98] cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Tạo công việc mới</span>

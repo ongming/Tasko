@@ -23,12 +23,12 @@ export const BacklogDroppableContainer: React.FC<BacklogDroppableContainerProps>
   return (
     <div
       ref={setNodeRef}
-      className={`bg-white rounded-xl border transition-all overflow-hidden ${
+      className={`bg-white rounded-lg border transition-colors overflow-hidden ${
         isOver
-          ? 'border-indigo-400 ring-2 ring-indigo-100 shadow-sm'
+          ? 'border-indigo-400 ring-2 ring-indigo-100'
           : isActiveSprint
-            ? 'border-indigo-200 shadow-xs'
-            : 'border-slate-200/90 shadow-2xs'
+            ? 'border-indigo-200'
+            : 'border-slate-200'
       }`}
     >
       {children}

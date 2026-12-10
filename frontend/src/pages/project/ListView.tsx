@@ -294,7 +294,7 @@ export function ListView() {
               placeholder="Tìm theo tiêu đề hoặc mã công việc..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-8.5 pl-8 pr-3 rounded-lg border border-slate-200/90 bg-white hover:border-slate-300 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-xs text-slate-800 placeholder-slate-400 transition-all shadow-2xs"
+              className="w-full h-8 pl-8 pr-3 rounded-md border border-slate-200 bg-white hover:border-slate-300 focus:outline-none focus:border-indigo-500 text-xs text-slate-800 placeholder-slate-400 transition-colors"
             />
           </div>
 
@@ -347,10 +347,10 @@ export function ListView() {
           <button
             type="button"
             onClick={() => setShowModules((prev) => !prev)}
-            className={`h-8.5 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+            className={`h-8 px-2.5 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
               showModules
                 ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                : 'bg-white border-slate-200/90 text-slate-600 hover:bg-slate-50'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
             aria-pressed={showModules}
           >
@@ -380,9 +380,9 @@ export function ListView() {
 
       {/* 2. Bảng Danh sách Công việc phẳng chuẩn Impeccable */}
       {!isLoading && (
-        <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col">
+        <div className="bg-white rounded-lg border border-slate-200 flex flex-col">
           {/* Table Column Headers */}
-          <div className="grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-50/80 border-b border-slate-200/80 rounded-t-xl text-[11px] font-bold text-slate-500 uppercase tracking-wider select-none">
+          <div className="grid grid-cols-12 gap-3 px-4 py-2 bg-slate-50 border-b border-slate-200 rounded-t-lg text-[11px] font-bold text-slate-500 uppercase tracking-wider select-none">
             <div className="col-span-6 sm:col-span-5 flex items-center gap-2">
               <span>Công việc / Tiêu đề</span>
             </div>
@@ -445,7 +445,7 @@ export function ListView() {
                         style={{ backgroundColor: status.color || '#94a3b8' }}
                       />
                       <span className="text-xs font-bold text-slate-800">{status.name}</span>
-                      <span className="text-[11px] font-semibold text-slate-400 px-1.5 py-0.2 rounded-full bg-slate-200/60">
+                      <span className="text-[11px] font-semibold text-slate-500 px-1.5 py-0.5 rounded bg-slate-200/70 tabular-nums">
                         {groupTasks.length}
                       </span>
                     </div>

@@ -593,98 +593,12 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
   }
 
   return (
-    <div className="flex flex-col gap-4 w-full flex-1 min-h-0 pb-8">
-      {/* 1. Thanh công cụ (Toolbar) */}
-      <div className="flex flex-col gap-3 bg-white rounded-xl border border-slate-200/80 p-3 shadow-2xs">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          {/* Điều hướng thời gian & Zoom */}
-          <div className="flex items-center flex-wrap gap-2">
-            <div className="flex items-center bg-slate-50 border border-slate-200/90 rounded-lg p-0.5">
-              <button
-                type="button"
-                onClick={handlePrevRange}
-                className="p-1.5 rounded-md hover:bg-white text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
-                title="Khoảng thời gian trước"
-                aria-label="Trước"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleToday}
-                className="px-2.5 py-1 rounded-md hover:bg-white text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-              >
-                Hôm nay
-              </button>
-              <button
-                type="button"
-                onClick={handleNextRange}
-                className="p-1.5 rounded-md hover:bg-white text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
-                title="Khoảng thời gian sau"
-                aria-label="Sau"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Bộ chọn mức Zoom */}
-            <div
-              className="flex items-center bg-slate-100/80 p-0.5 rounded-lg border border-slate-200/70"
-              role="group"
-              aria-label="Mức thu phóng trục thời gian"
-            >
-              {(['week', 'month', 'quarter'] as ZoomLevel[]).map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  onClick={() => setZoom(level)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                    zoom === level
-                      ? 'bg-white text-indigo-600 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  {ZOOM_CONFIG[level].label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Thông tin & Mở rộng/Thu gọn */}
-          <div className="flex items-center gap-2">
-            {!canEdit && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-semibold">
-                <Eye className="w-3.5 h-3.5" />
-                <span>Chế độ chỉ xem</span>
-              </span>
-            )}
-
-            {allParentIds.length > 0 && (
-              <button
-                type="button"
-                onClick={handleToggleExpandAll}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-              >
-                {isAllExpanded ? (
-                  <>
-                    <ChevronsDownUp className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Thu gọn tất cả</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Mở rộng tất cả</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Hàng bộ lọc nhanh */}
-        <div className="flex items-center flex-wrap gap-2 pt-2 border-t border-slate-100">
-          {/* Tìm kiếm */}
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+    <div className="flex flex-col gap-3.5 w-full pb-8">
+      {/* 1. Thanh công cụ tinh gọn 1 lớp, đồng bộ ListView/Board */}
+      <div className="flex items-center justify-between flex-wrap gap-2 py-0.5">
+        {/* Cụm trái: Tìm kiếm, Lọc Sprint/Trạng thái */}
+        <div className="flex items-center flex-wrap gap-2 flex-1 min-w-[280px]">
+          <div className="relative flex-1 min-w-[180px] max-w-xs">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -692,7 +606,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm mã hoặc tiêu đề task..."
               aria-label="Tìm kiếm công việc"
-              className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:border-indigo-500 bg-slate-50/50 focus:bg-white transition-colors"
+              className="w-full h-8 pl-8 pr-7 text-xs border border-slate-200 rounded-md bg-white hover:border-slate-300 focus:outline-none focus:border-indigo-500 transition-colors"
             />
             {searchQuery && (
               <button
@@ -707,49 +621,134 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
           </div>
 
           {/* Lọc theo Sprint */}
-          <select
-            value={sprintFilter}
-            onChange={(e) => setSprintFilter(e.target.value)}
-            aria-label="Lọc theo Sprint"
-            className="text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-hidden focus:border-indigo-500 cursor-pointer"
-          >
-            <option value="ALL">Tất cả Sprint</option>
-            <option value="BACKLOG">Backlog (Chưa gán Sprint)</option>
-            {sprints.map((sp) => (
-              <option key={sp.id} value={sp.id}>
-                {sp.name}
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <select
+              value={sprintFilter}
+              onChange={(e) => setSprintFilter(e.target.value)}
+              aria-label="Lọc theo Sprint"
+              className="appearance-none h-8 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:border-slate-300 rounded-md pl-2.5 pr-7 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
+            >
+              <option value="ALL">Tất cả Sprint</option>
+              <option value="BACKLOG">Backlog (Chưa gán Sprint)</option>
+              {sprints.map((sp) => (
+                <option key={sp.id} value={sp.id}>
+                  {sp.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
 
           {/* Lọc theo Trạng thái */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Lọc theo trạng thái"
-            className="text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-hidden focus:border-indigo-500 cursor-pointer"
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            {availableStatuses.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.name}
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Lọc theo trạng thái"
+              className="appearance-none h-8 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:border-slate-300 rounded-md pl-2.5 pr-7 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              {availableStatuses.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
 
           {hasActiveFilter && (
             <button
               type="button"
               onClick={clearFilters}
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 px-2 py-1 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer"
+              className="h-8 text-xs font-semibold text-indigo-600 hover:text-indigo-700 px-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
             >
               Xóa bộ lọc
             </button>
           )}
+        </div>
 
-          <div className="ml-auto flex items-center gap-1.5 text-xs text-slate-500">
-            <GanttChart className="w-3.5 h-3.5 text-indigo-500" />
-            <span>
+        {/* Cụm phải: Điều hướng thời gian, Zoom & Số lượng */}
+        <div className="flex items-center flex-wrap gap-2">
+          {!canEdit && (
+            <span className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-semibold">
+              <Eye className="w-3.5 h-3.5" />
+              <span>Chế độ chỉ xem</span>
+            </span>
+          )}
+
+          {allParentIds.length > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleExpandAll}
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors cursor-pointer"
+            >
+              {isAllExpanded ? (
+                <>
+                  <ChevronsDownUp className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Thu gọn tất cả</span>
+                </>
+              ) : (
+                <>
+                  <ChevronsUpDown className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Mở rộng tất cả</span>
+                </>
+              )}
+            </button>
+          )}
+
+          <div className="flex items-center bg-white border border-slate-200 rounded-md h-8 p-0.5">
+            <button
+              type="button"
+              onClick={handlePrevRange}
+              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+              title="Khoảng thời gian trước"
+              aria-label="Trước"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleToday}
+              className="px-2 py-0.5 rounded hover:bg-slate-100 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+            >
+              Hôm nay
+            </button>
+            <button
+              type="button"
+              onClick={handleNextRange}
+              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+              title="Khoảng thời gian sau"
+              aria-label="Sau"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div
+            className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200/80 h-8"
+            role="group"
+            aria-label="Mức thu phóng trục thời gian"
+          >
+            {(['week', 'month', 'quarter'] as ZoomLevel[]).map((level) => (
+              <button
+                key={level}
+                type="button"
+                onClick={() => setZoom(level)}
+                className={`px-2 py-0.5 h-full rounded text-xs font-semibold transition-colors cursor-pointer ${
+                  zoom === level
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {ZOOM_CONFIG[level].label}
+              </button>
+            ))}
+          </div>
+
+          <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 pl-1">
+            <GanttChart className="w-3.5 h-3.5 text-slate-400" />
+            <span className="tabular-nums">
               <strong className="text-slate-800">{filteredTasks.length}</strong> công việc
             </span>
           </div>
@@ -758,7 +757,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
 
       {/* Banner báo lỗi Optimistic rollback */}
       {feedbackError && (
-        <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2 bg-rose-50 border border-rose-200 text-rose-800 rounded-md text-xs font-medium">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>{feedbackError}</span>
@@ -777,13 +776,13 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
       {/* 2. Loading Skeleton */}
       {isLoadingTasks && (
         <div
-          className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3 shadow-2xs"
+          className="bg-white rounded-lg border border-slate-200 p-4 space-y-2.5"
           aria-label="Đang tải biểu đồ Gantt"
         >
           {Array.from({ length: 6 }).map((_, idx) => (
             <div key={idx} className="flex items-center gap-4 animate-pulse">
-              <div className="w-72 h-7 bg-slate-100 rounded-lg shrink-0" />
-              <div className="flex-1 h-7 bg-slate-100/80 rounded-lg" />
+              <div className="w-72 h-7 bg-slate-100 rounded shrink-0" />
+              <div className="flex-1 h-7 bg-slate-100/80 rounded" />
             </div>
           ))}
         </div>
@@ -791,8 +790,8 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
 
       {/* 3. Error State */}
       {!isLoadingTasks && isErrorTasks && (
-        <div className="bg-white rounded-xl border border-rose-200 p-10 flex flex-col items-center justify-center gap-3 text-center">
-          <AlertCircle className="w-8 h-8 text-rose-500" />
+        <div className="bg-white rounded-lg border border-rose-200 p-10 flex flex-col items-center justify-center gap-3 text-center">
+          <AlertCircle className="w-7 h-7 text-rose-500" />
           <div>
             <p className="text-sm font-bold text-slate-900">Không thể tải dữ liệu biểu đồ Gantt</p>
             <p className="text-xs text-slate-500 mt-1">
@@ -802,7 +801,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
           <button
             type="button"
             onClick={() => refetchTasks()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-md cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Thử lại</span>
@@ -812,8 +811,8 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
 
       {/* 4. Empty State */}
       {!isLoadingTasks && !isErrorTasks && visibleRows.length === 0 && (
-        <div className="bg-white rounded-xl border border-slate-200/80 p-12 flex flex-col items-center justify-center gap-2.5 text-center shadow-2xs">
-          <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+        <div className="bg-white rounded-lg border border-slate-200 p-12 flex flex-col items-center justify-center gap-2.5 text-center">
+          <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center">
             <GanttChart className="w-5 h-5" />
           </div>
           <h3 className="text-sm font-bold text-slate-800">
@@ -830,7 +829,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
             <button
               type="button"
               onClick={clearFilters}
-              className="mt-1 px-3.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold cursor-pointer"
+              className="mt-1 px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold cursor-pointer"
             >
               Xóa tất cả bộ lọc
             </button>
@@ -838,36 +837,38 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
         </div>
       )}
 
-      {/* 5. Bố cục Split Pane 2 cột đồng bộ cuộn dọc */}
+      {/* 5. Bố cục Split Pane 2 cột đồng bộ cuộn dọc (ôm sát nội dung, không chừa khoảng trắng chết) */}
       {!isLoadingTasks && !isErrorTasks && visibleRows.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-auto flex-1 min-h-[360px]">
+        <div className="bg-white rounded-lg border border-slate-200 overflow-auto max-h-[calc(100vh-220px)]">
           <div
             className="relative"
             style={{ minWidth: `${320 + timelineWidth}px` }}
           >
             {/* Header sticky top */}
-            <div className="flex sticky top-0 z-30 border-b border-slate-200 bg-slate-50/95 backdrop-blur-xs select-none">
+            <div className="flex sticky top-0 z-30 border-b border-slate-200 bg-slate-50 select-none">
               {/* Cột tiêu đề trái sticky left */}
               <div className="w-[320px] shrink-0 sticky left-0 z-40 bg-slate-50 border-r border-slate-200 px-3 py-2 flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Công việc &amp; Tiến độ
                 </span>
-                <span className="text-[10px] font-semibold text-slate-400">
+                <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
                   {visibleRows.length} mục
                 </span>
               </div>
 
               {/* Thước đo thời gian phải (2 tầng: Tháng + Ngày) */}
-              <div style={{ width: `${timelineWidth}px` }} className="shrink-0 flex flex-col">
-                {/* Tầng 1: Tháng */}
+              <div style={{ width: `${timelineWidth}px` }} className="shrink-0 flex flex-col bg-slate-50">
+                {/* Tầng 1: Tháng (nhãn sticky để không bị khuất khi cuộn ngang) */}
                 <div className="flex border-b border-slate-200/80">
                   {monthGroups.map((mg, idx) => (
                     <div
                       key={`${mg.label}-${idx}`}
                       style={{ width: `${mg.count * dayWidthPx}px` }}
-                      className="px-2 py-1 text-[11px] font-bold text-slate-700 border-r border-slate-200/80 last:border-r-0 truncate"
+                      className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 border-r border-slate-200/80 last:border-r-0 overflow-x-clip"
                     >
-                      {mg.label}
+                      <span className="sticky left-[330px] inline-block whitespace-nowrap">
+                        {mg.label}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -878,7 +879,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
                     <div
                       key={d.dateKey}
                       style={{ width: `${dayWidthPx}px` }}
-                      className={`shrink-0 py-1 text-center border-r border-slate-100 last:border-r-0 flex flex-col items-center leading-tight ${
+                      className={`shrink-0 py-1 text-center border-r border-slate-100 last:border-r-0 flex flex-col items-center leading-tight tabular-nums ${
                         d.isToday
                           ? 'bg-rose-50 text-rose-600 font-bold'
                           : d.isWeekend
@@ -887,7 +888,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
                       }`}
                     >
                       <span className="text-[9px] font-medium opacity-75">{d.weekday}</span>
-                      <span className="text-[11px] font-bold">{d.dayNumber}</span>
+                      <span className="text-[11px] font-semibold">{d.dayNumber}</span>
                     </div>
                   ))}
                 </div>
@@ -896,8 +897,8 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
 
             {/* Body Split Pane */}
             <div className="flex relative">
-              {/* CỘT TRÁI: Cây Task cha–con (sticky left) */}
-              <div className="w-[320px] shrink-0 sticky left-0 z-20 bg-white border-r border-slate-200 divide-y divide-slate-100">
+              {/* CỘT TRÁI: Cây Task cha–con (sticky left z-30 luôn nằm trên đường kẻ Hôm nay & thanh Gantt) */}
+              <div className="w-[320px] shrink-0 sticky left-0 z-30 bg-white border-r border-slate-200 divide-y divide-slate-100">
                 {visibleRows.map((row) => {
                   const { node, isExpanded } = row
                   const { task } = node
@@ -1009,13 +1010,13 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
                   ))}
                 </div>
 
-                {/* Đường kẻ dọc đỏ đánh dấu Hôm nay */}
+                {/* Đường kẻ dọc đỏ đánh dấu Hôm nay (z-[15] nằm dưới cột trái sticky z-30) */}
                 {todayColumnIndex >= 0 && (
                   <div
                     style={{
                       left: `${todayColumnIndex * dayWidthPx + dayWidthPx / 2}px`,
                     }}
-                    className="absolute top-0 bottom-0 w-[1.5px] bg-rose-500/80 pointer-events-none z-20"
+                    className="absolute top-0 bottom-0 w-[1.5px] bg-rose-500/80 pointer-events-none z-[15]"
                     title={`Hôm nay (${todayKey})`}
                   />
                 )}
@@ -1064,19 +1065,19 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
                         className="relative flex items-center"
                       >
                         {!bar?.hasDates ? (
-                          /* Task chưa có lịch -> Nút đặt lịch nhanh */
-                          <div className="px-3">
+                          /* Task chưa có lịch -> Nút đặt lịch nhanh ghim sát mép cột trái khi cuộn ngang */
+                          <div className="px-3 sticky left-[332px] inline-flex items-center">
                             <button
                               type="button"
                               onClick={(e) => handleQuickSchedule(e, task)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-slate-300 text-[11px] font-medium text-slate-500 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50/40 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-dashed border-slate-300 bg-white/95 text-[11px] font-medium text-slate-500 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50/50 transition-colors cursor-pointer"
                             >
                               <CalendarPlus className="w-3 h-3" />
                               <span>Đặt lịch</span>
                             </button>
                           </div>
                         ) : bar.isOutOfRange ? (
-                          <span className="px-3 text-[10px] italic text-slate-400 select-none">
+                          <span className="px-3 sticky left-[332px] inline-block text-[10px] italic text-slate-400 select-none">
                             Ngoài khung thời gian ({displayStart} → {displayDue})
                           </span>
                         ) : (
@@ -1101,12 +1102,12 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
                             }}
                             title={`${task.taskKey}: ${task.title}\nThời gian: ${displayStart} → ${displayDue}\nTiến độ: ${node.progressPercent}%`}
                             className={`absolute flex items-center select-none border transition-shadow ${
-                              node.isSummary ? 'h-6 rounded-md' : 'h-7 rounded-lg'
+                              node.isSummary ? 'h-6 rounded' : 'h-7 rounded-md'
                             } ${colors.track} ${colors.border} ${
                               canEdit
                                 ? isDraggingThis
-                                  ? 'cursor-grabbing ring-2 ring-indigo-400 shadow-lg z-30'
-                                  : 'cursor-grab hover:shadow-md'
+                                  ? 'cursor-grabbing ring-2 ring-indigo-400 shadow-lg z-20'
+                                  : 'cursor-grab hover:shadow-sm'
                                 : 'cursor-default'
                             } ${bar.isClampedLeft ? 'rounded-l-none border-l-0' : ''} ${
                               bar.isClampedRight ? 'rounded-r-none border-r-0' : ''
@@ -1116,8 +1117,8 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
                             <div
                               style={{ width: `${node.progressPercent}%` }}
                               className={`absolute inset-y-0 left-0 pointer-events-none transition-all ${colors.fill} ${
-                                bar.isClampedLeft ? '' : 'rounded-l-md'
-                              } ${node.progressPercent >= 100 && !bar.isClampedRight ? 'rounded-r-md' : ''}`}
+                                bar.isClampedLeft ? '' : 'rounded-l'
+                              } ${node.progressPercent >= 100 && !bar.isClampedRight ? 'rounded-r' : ''}`}
                             />
 
                             {/* Handle kéo mép trái (resize-start) */}
@@ -1129,7 +1130,7 @@ export function GanttView({ readOnly = false }: GanttViewProps = {}) {
                                     startDrag(e, task, origStart, origDue, 'resize-start')
                                   }
                                 }}
-                                className="absolute left-0 inset-y-0 w-2 cursor-ew-resize hover:bg-white/30 rounded-l-md z-20"
+                                className="absolute left-0 inset-y-0 w-2 cursor-ew-resize hover:bg-white/30 rounded-l z-20"
                                 title="Kéo để chỉnh ngày bắt đầu"
                               />
                             )}

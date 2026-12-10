@@ -184,7 +184,7 @@ export const GlobalSearchBar: React.FC = () => {
         onKeyDown={handleInputKeyDown}
         placeholder="Tìm kiếm công việc, dự án, thành viên... (Ctrl + K)"
         aria-label="Tìm kiếm toàn hệ thống"
-        className="w-full h-9 pl-9 pr-16 bg-slate-100/80 hover:bg-slate-100 focus:bg-white border border-slate-200/90 rounded-lg text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+        className="w-full h-8 pl-9 pr-16 bg-slate-100/70 hover:bg-slate-100 focus:bg-white border border-slate-200 rounded-md text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 transition-colors"
       />
 
       {query ? (
@@ -208,7 +208,7 @@ export const GlobalSearchBar: React.FC = () => {
       )}
 
       {isOpen && query.trim() && (
-        <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-slate-200/80 rounded-xl shadow-xl z-50 overflow-hidden max-h-[420px] overflow-y-auto">
+        <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-lg z-50 overflow-hidden max-h-[420px] overflow-y-auto">
           {isLoading ? (
             <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
               <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
@@ -240,7 +240,7 @@ export const GlobalSearchBar: React.FC = () => {
                               `/${slug}/${task.projectKey}/board?taskId=${task.id}`,
                             )
                           }
-                          className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                          className={`w-full px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                             isActive ? 'bg-indigo-50/80' : 'hover:bg-slate-50'
                           }`}
                         >
@@ -287,7 +287,7 @@ export const GlobalSearchBar: React.FC = () => {
                           key={project.id}
                           type="button"
                           onClick={() => handleSelectPath(`/${slug}/${project.key}/board`)}
-                          className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                          className={`w-full px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                             isActive ? 'bg-indigo-50/80' : 'hover:bg-slate-50'
                           }`}
                         >
@@ -328,7 +328,7 @@ export const GlobalSearchBar: React.FC = () => {
                           key={member.userId}
                           type="button"
                           onClick={() => handleSelectPath(`/${slug}/settings`)}
-                          className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                          className={`w-full px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                             isActive ? 'bg-indigo-50/80' : 'hover:bg-slate-50'
                           }`}
                         >

@@ -109,10 +109,10 @@ export const Select: React.FC<SelectProps> = ({
         title={title}
         disabled={disabled}
         onClick={toggleOpen}
-        className={`w-full flex items-center justify-between gap-2 bg-white border rounded-lg text-slate-800 shadow-2xs transition-all duration-150 cursor-pointer focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${heightClass} ${
+        className={`w-full flex items-center justify-between gap-2 bg-white border rounded-md text-slate-800 transition-colors duration-150 cursor-pointer focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${heightClass} ${
           isOpen
             ? 'border-indigo-500 ring-2 ring-indigo-100'
-            : 'border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/50'
+            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
         } ${buttonClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1 text-left">
@@ -134,7 +134,7 @@ export const Select: React.FC<SelectProps> = ({
       {isOpen && (
         <div
           role="listbox"
-          className={`absolute min-w-full w-max max-w-[300px] bg-white rounded-xl border border-slate-200/90 shadow-xl p-1 z-50 max-h-60 overflow-y-auto animate-in fade-in duration-100 ${
+          className={`absolute min-w-full w-max max-w-[300px] bg-white rounded-lg border border-slate-200 shadow-lg p-1 z-50 max-h-60 overflow-y-auto animate-in fade-in duration-100 ${
             openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } ${align === 'right' ? 'right-0' : 'left-0'}`}
         >
@@ -157,7 +157,7 @@ export const Select: React.FC<SelectProps> = ({
                     onChange(opt.value)
                     setIsOpen(false)
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     isSelected
                       ? 'bg-indigo-50/90 text-indigo-700 font-semibold'
                       : isHighlighted

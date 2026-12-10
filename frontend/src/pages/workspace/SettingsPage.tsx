@@ -95,9 +95,9 @@ export function SettingsPage() {
 
       {/* WORKSPACE SWITCHER BANNER (Tab Không gian làm việc & Thành viên) */}
       {(activeTab === 'workspace' || activeTab === 'members') && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50/80 border border-slate-200 rounded-lg">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-9 h-9 rounded-md bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
               {activeWorkspace?.name ? activeWorkspace.name.slice(0, 2).toUpperCase() : 'WS'}
             </div>
             <div>
@@ -107,7 +107,7 @@ export function SettingsPage() {
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <span>{activeWorkspace?.name || 'Chưa chọn Không gian'}</span>
                 {activeWorkspace?.role && (
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/70">
                     {activeWorkspace.role === 'OWNER'
                       ? 'Chủ sở hữu'
                       : activeWorkspace.role === 'ADMIN'
@@ -149,7 +149,7 @@ export function SettingsPage() {
       {activeTab === 'workspace' && (
         <div className="flex flex-col gap-6">
           {!activeWorkspace ? (
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-xs text-slate-400">
+            <div className="bg-white rounded-lg border border-slate-200 p-8 text-center text-xs text-slate-400">
               Bạn chưa tham gia không gian làm việc nào.
             </div>
           ) : (
@@ -167,7 +167,7 @@ export function SettingsPage() {
       {activeTab === 'members' && (
         <div className="flex flex-col gap-6">
           {!activeWorkspace ? (
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-xs text-slate-400">
+            <div className="bg-white rounded-lg border border-slate-200 p-8 text-center text-xs text-slate-400">
               Bạn chưa tham gia không gian làm việc nào.
             </div>
           ) : (

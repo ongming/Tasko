@@ -195,7 +195,7 @@ export function ControlBoardView() {
             <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
               Control Board: {project?.name || projectParam}
             </h1>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200/80 shrink-0">
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
               {methodLabel}
             </span>
           </div>
@@ -214,7 +214,7 @@ export function ControlBoardView() {
             <button
               type="button"
               onClick={() => setIsAiModalOpen(true)}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-700 text-xs font-semibold transition-colors cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>AI Phân tích tài liệu</span>
@@ -223,7 +223,7 @@ export function ControlBoardView() {
           {isScrum && (
             <Link
               to={backlogLink}
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-all"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
             >
               <span>Backlog</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
@@ -231,7 +231,7 @@ export function ControlBoardView() {
           )}
           <Link
             to={boardLink}
-            className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-all"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
           >
             <span>Mở Bảng thực thi</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -240,7 +240,7 @@ export function ControlBoardView() {
       </div>
 
       {/* 2. Dải chỉ số thực thi (Unified Strip, không lặp thẻ icon) */}
-      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+      <div className="bg-white rounded-lg border border-slate-200 grid grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
         <div className="p-4 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
             <span className="w-2 h-2 rounded-full bg-slate-400" aria-hidden="true" />
@@ -292,7 +292,7 @@ export function ControlBoardView() {
 
       {/* 3. Hàng chính: Tiến độ Sprint & Phân bổ trạng thái */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-6 bg-white p-5 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col gap-4 h-fit">
+        <div className="lg:col-span-6 bg-white p-5 rounded-lg border border-slate-200 flex flex-col gap-4 h-fit">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -320,7 +320,7 @@ export function ControlBoardView() {
             activeSprint ? (
               <div className="flex flex-col gap-3">
                 {activeSprint.goal && (
-                  <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/70 text-xs text-slate-700">
+                  <div className="px-3 py-2 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700">
                     <span className="font-semibold text-slate-900">Mục tiêu Sprint: </span>
                     <span>{activeSprint.goal}</span>
                   </div>
@@ -420,7 +420,7 @@ export function ControlBoardView() {
         </div>
 
         {/* Phân bổ trạng thái kèm thanh tỷ lệ trực quan */}
-        <div className="lg:col-span-6 bg-white p-5 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col gap-4 h-fit">
+        <div className="lg:col-span-6 bg-white p-5 rounded-lg border border-slate-200 flex flex-col gap-4 h-fit">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
@@ -504,7 +504,7 @@ export function ControlBoardView() {
 
       {/* 4. Hàng điều hành: Việc cần chú ý & Khối lượng theo Thành viên */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-6 bg-white p-5 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col gap-3 h-fit">
+        <div className="lg:col-span-6 bg-white p-5 rounded-lg border border-slate-200 flex flex-col gap-3 h-fit">
           <div className="flex items-center justify-between">
             <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-500" />
@@ -531,7 +531,7 @@ export function ControlBoardView() {
                     key={t.id}
                     type="button"
                     onClick={() => setSelectedTaskId(t.id)}
-                    className="w-full py-2.5 px-2 -mx-2 rounded-lg hover:bg-slate-50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-2 -mx-2 rounded-md hover:bg-slate-50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-mono text-[11px] font-semibold text-slate-500 shrink-0">
@@ -554,7 +554,7 @@ export function ControlBoardView() {
                       )}
                       {(t.priority === 'URGENT' || t.priority === 'HIGH') && (
                         <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
                             t.priority === 'URGENT'
                               ? 'bg-rose-50 text-rose-700 border border-rose-200'
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -571,7 +571,7 @@ export function ControlBoardView() {
           )}
         </div>
 
-        <div className="lg:col-span-6 bg-white p-5 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col gap-3 h-fit">
+        <div className="lg:col-span-6 bg-white p-5 rounded-lg border border-slate-200 flex flex-col gap-3 h-fit">
           <div className="flex items-center justify-between">
             <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <Users className="w-4 h-4 text-indigo-600" />

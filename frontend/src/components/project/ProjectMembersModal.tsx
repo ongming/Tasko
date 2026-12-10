@@ -301,11 +301,11 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
       aria-modal="true"
       aria-labelledby="project-members-modal-title"
     >
-      <div className="bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-lg shadow-lg border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header Modal */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/60">
+        <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-100 bg-slate-50/60">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
               <Users className="w-4 h-4" />
             </div>
             <div>
@@ -351,7 +351,7 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* 1. Phần Thêm Thành Viên Mới (chỉ hiển thị nếu canManage) */}
           {canManage ? (
-            <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-3">
+            <div className="bg-slate-50/80 border border-slate-200 rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
                 <UserPlus className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Thêm thành viên mới</span>

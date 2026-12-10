@@ -67,14 +67,14 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
   }
 
   return (
-    <header className="w-full h-14 shrink-0 relative z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-5 flex items-center justify-between gap-3 shadow-2xs">
+    <header className="w-full h-13 shrink-0 relative z-40 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-3">
       {/* 1. Left: Mobile menu toggle + App Switcher + Brand Logo (Trải dài toàn màn hình như Jira) */}
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
         {/* Mobile toggle */}
         <button
           type="button"
           onClick={onToggleMobileSidebar}
-          className="lg:hidden p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+          className="lg:hidden p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
           title="Mở menu điều hướng"
           aria-label="Mở menu điều hướng"
         >
@@ -105,7 +105,7 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
         {/* Settings */}
         <Link
           to={settingsPath}
-          className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+          className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
           title="Cài đặt không gian"
           aria-label="Cài đặt không gian làm việc"
         >
@@ -120,7 +120,7 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
           <button
             type="button"
             onClick={() => setIsDropdownOpen((prev) => !prev)}
-            className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
             title="Tài khoản cá nhân"
             aria-expanded={isDropdownOpen}
             aria-label="Menu tài khoản cá nhân"
@@ -145,7 +145,7 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
 
           {/* Dropdown Menu */}
           {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200/80 py-1 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute right-0 mt-1.5 w-64 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
               {/* Header profile info */}
               <div className="px-4 py-3 border-b border-slate-100">
                 <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Đang đăng nhập với</p>
@@ -173,7 +173,7 @@ export function WorkspaceTopbar({ onToggleMobileSidebar }: WorkspaceTopbarProps)
                   type="button"
                   onClick={handleLogout}
                   disabled={isLoggingOut}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <LogOut className="w-4 h-4 text-rose-500" />
                   <span>{isLoggingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>

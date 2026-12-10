@@ -69,7 +69,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       {...attributes}
       {...listeners}
       onClick={onClick}
-      className={`group bg-white p-3 rounded-lg border border-slate-200/90 shadow-2xs hover:shadow-xs hover:border-slate-300 transition-all cursor-grab active:cursor-grabbing flex flex-col gap-2 select-none ${
+      className={`group bg-white p-3 rounded-md border border-slate-200 hover:border-slate-300 hover:shadow-xs transition-all cursor-grab active:cursor-grabbing flex flex-col gap-2 select-none ${
         isDragging
           ? 'opacity-30 border-dashed border-indigo-400 bg-indigo-50/20'
           : ''

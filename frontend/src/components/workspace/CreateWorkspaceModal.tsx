@@ -103,14 +103,14 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
     >
       {/* Khung Modal đạt chuẩn Impeccable Craft */}
       <div 
-        className="bg-white w-full max-w-md rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 p-6 flex flex-col gap-5 animate-in zoom-in-95 duration-200"
+        className="bg-white w-full max-w-md rounded-lg shadow-lg border border-slate-200 p-6 flex flex-col gap-5 animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: Icon + Tiêu đề + Nút Đóng */}
         <div className="flex items-start justify-between pb-3.5 border-b border-slate-100">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100/80 text-indigo-600 flex items-center justify-center shrink-0 shadow-2xs">
-              <Building2 className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+              <Building2 className="w-4.5 h-4.5" />
             </div>
             <div>
               <h2 id="create-workspace-modal-title" className="text-base font-bold text-slate-900 tracking-tight leading-snug">
@@ -126,7 +126,7 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
             title="Đóng (Esc)"
             aria-label="Đóng"
           >
@@ -137,7 +137,7 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
         {/* Form Body: Chỉ 2 trường Name và Slug */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {error && (
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200/80 text-xs text-rose-600 font-medium animate-in fade-in duration-150">
+            <div className="p-2.5 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-600 font-medium animate-in fade-in duration-150">
               {error}
             </div>
           )}
@@ -156,7 +156,7 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
               onChange={handleNameChange}
               placeholder="VD: Tasko Engineering, Phòng Marketing..."
               maxLength={60}
-              className="w-full px-3.5 py-2.5 text-sm bg-slate-50/60 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all disabled:opacity-60"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-colors disabled:opacity-60"
             />
           </div>
 
@@ -166,7 +166,7 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
               <span>Đường dẫn định danh (Slug)</span>
               <span className="text-[11px] text-slate-400 font-normal">Tự động tạo</span>
             </label>
-            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100/70 overflow-hidden text-xs focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 focus-within:bg-white transition-all">
+            <div className="flex items-center rounded-md border border-slate-200 bg-slate-100/70 overflow-hidden text-xs focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 focus-within:bg-white transition-colors">
               <span className="px-3 py-2.5 text-slate-400 select-none flex items-center gap-1 font-mono text-[11px] border-r border-slate-200/70 bg-slate-50/80">
                 <Globe className="w-3.5 h-3.5 text-slate-400" />
                 tasko.app/
@@ -192,14 +192,14 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer disabled:opacity-50"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 px-4.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-xl shadow-xs shadow-indigo-600/30 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-md transition-colors cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>

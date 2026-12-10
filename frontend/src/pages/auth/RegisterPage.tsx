@@ -43,8 +43,8 @@ export function RegisterPage() {
         footerLinkTo="/login"
       >
         <div className="text-center py-4">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 mx-auto flex items-center justify-center mb-5 shadow-xs">
-            <Send className="w-8 h-8" />
+          <div className="w-12 h-12 rounded-lg bg-indigo-50 text-indigo-600 mx-auto flex items-center justify-center mb-4">
+            <Send className="w-6 h-6" />
           </div>
           <p className="text-sm font-semibold text-slate-800 break-all mb-2">{email}</p>
           <p className="text-xs text-slate-500 leading-relaxed max-w-sm mx-auto mb-6">

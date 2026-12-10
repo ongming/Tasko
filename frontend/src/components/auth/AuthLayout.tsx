@@ -31,7 +31,7 @@ export function AuthLayout({
 
       {/* Main Auth Card */}
       <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
-        <div className="w-full max-w-[460px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-7 sm:p-9">
+        <div className="w-full max-w-[440px] bg-white rounded-lg border border-slate-200 shadow-xs p-7 sm:p-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-tight">
             {title}
           </h1>

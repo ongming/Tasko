@@ -185,7 +185,7 @@ export function ProjectLayout() {
             <button
               type="button"
               onClick={() => setIsMembersModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200/90 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5 text-slate-500" />
               <span>Chia sẻ</span>

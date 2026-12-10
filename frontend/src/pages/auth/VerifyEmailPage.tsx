@@ -72,11 +72,11 @@ export function VerifyEmailPage() {
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
-        <div className="w-full max-w-[480px] bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-slate-200/60 p-8 sm:p-12 text-center">
+        <div className="w-full max-w-[460px] bg-white rounded-lg border border-slate-200 shadow-xs p-8 sm:p-10 text-center">
           {status === 'loading' && (
             <div className="py-6 flex flex-col items-center">
-              <div className="w-16 h-16 rounded-2xl bg-blue-50 flex items-center justify-center mb-6">
-                <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+              <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center mb-5">
+                <Loader2 className="w-6 h-6 text-indigo-600 animate-spin" />
               </div>
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">
                 Đang xác thực tài khoản...
@@ -89,20 +89,20 @@ export function VerifyEmailPage() {
 
           {status === 'success' && (
             <div className="py-4 flex flex-col items-center animate-in fade-in zoom-in-95 duration-200">
-              <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-6">
-                <CheckCircle2 className="w-9 h-9" />
+              <div className="w-12 h-12 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center mb-5">
+                <CheckCircle2 className="w-7 h-7" />
               </div>
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">
                 Kích hoạt thành công!
               </h1>
               <p className="text-sm text-slate-600 mb-6 leading-relaxed">{message}</p>
-              <p className="text-xs text-slate-400 mb-6">
+              <p className="text-xs text-slate-400 mb-6 tabular-nums">
                 Hệ thống sẽ tự động chuyển sang trang Đăng nhập sau{' '}
-                <span className="font-bold text-blue-600 text-sm">{countdown}s</span>...
+                <span className="font-bold text-indigo-600 text-sm">{countdown}s</span>...
               </p>
               <Link
                 to="/login?verified=true"
-                className="w-full py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full py-2.5 px-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <span>Đăng nhập ngay</span>
                 <ArrowRight className="w-4 h-4" />
@@ -112,8 +112,8 @@ export function VerifyEmailPage() {
 
           {status === 'error' && (
             <div className="py-4 flex flex-col items-center animate-in fade-in zoom-in-95 duration-200">
-              <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-6">
-                <XCircle className="w-9 h-9" />
+              <div className="w-12 h-12 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center mb-5">
+                <XCircle className="w-7 h-7" />
               </div>
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">
                 Kích hoạt không thành công
@@ -122,7 +122,7 @@ export function VerifyEmailPage() {
               <div className="flex flex-col gap-3 w-full">
                 <Link
                   to="/register"
-                  className="w-full py-3 px-6 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-semibold text-sm transition-colors"
+                  className="w-full py-2.5 px-5 bg-slate-900 hover:bg-slate-800 text-white rounded-md font-semibold text-sm transition-colors"
                 >
                   Đăng ký lại tài khoản mới
                 </Link>

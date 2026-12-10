@@ -40,18 +40,18 @@ colors:
 - **Micro-interactions**: Hover effects must be tight and purposeful (`hover:border-indigo-300 hover:shadow-sm duration-150`), never floaty or cartoonish.
 
 ## 2. Typography & Hierarchy
-- **Font Stack:** Charlie Sans / Inter, system sans-serif fallback.
+- **Font Stack:** `IBM Plex Sans` (UI/body) + `JetBrains Mono` (issue keys, tabular metrics), system sans-serif fallback.
 - **Sizes & Weights:**
-  - Page Titles: `text-2xl` or `text-3xl`, `font-bold`, `tracking-tight`, `text-slate-900`
+  - Page Titles: `text-xl` or `text-2xl`, `font-bold`, `tracking-tight`, `text-slate-900`
   - Section Headings: `text-sm font-bold text-slate-800` or `text-base font-semibold`
   - Body Text: `text-xs` to `text-sm`, `text-slate-700`
-  - Metadata / Badges / Labels: `text-[11px]` or `text-xs`, `font-semibold` or `font-mono` for IDs (e.g. `WR-101`)
+  - Metadata / Badges / Labels: `text-[11px]` or `text-xs`, `font-semibold` or `font-mono` for IDs (e.g. `DAMK-1`)
 
-## 3. Cards & Surfaces
-- Background: pure white `bg-white` on `bg-slate-50` page canvas.
-- Corners: `rounded-xl` for cards, `rounded-2xl` for large section wrappers, `rounded-lg` for buttons and inputs.
-- Elevation: `shadow-2xs` (subtle resting state), `shadow-md` on hover for interactive task cards.
-- Borders: `border border-slate-200/80` (hairline crisp 1px).
+## 3. Cards & Surfaces (Crisp Architectural Geometry)
+- Background: pure white `bg-white` on `bg-slate-50` / `bg-white` workspace canvas.
+- Corners: Crisp engineering radii — `rounded-lg` (8px) for panels, cards, tables, modals, and Kanban columns; `rounded-md` (6px) for buttons, inputs, tabs, and dropdown items; `rounded` (4px) for tags, keys, and counters (`rounded-full` reserved strictly for user avatars and tiny status dots).
+- Elevation: flat `border border-slate-200` / `shadow-none` by default; subtle `shadow-xs` on interactive hover and `shadow-lg` only on elevated floating popovers/modals.
+- Borders: `border border-slate-200` (hairline crisp 1px).
 
 ## 4. Workspaces & Jira/Linear Standards
 - **Global vs Project-level:**
