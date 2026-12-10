@@ -1,8 +1,16 @@
-import { IsString, IsNotEmpty, IsOptional, IsEnum, IsDateString, IsInt } from 'class-validator';
-import { SprintStatus } from '../entities/sprint.entity.js';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsDateString,
+  IsInt,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateSprintDto {
   @IsString()
+  @MaxLength(100, { message: 'Tên Sprint tối đa 100 ký tự' })
   @IsOptional()
   name?: string;
 
@@ -25,6 +33,7 @@ export class CreateSprintDto {
 
 export class UpdateSprintDto {
   @IsString()
+  @MaxLength(100, { message: 'Tên Sprint tối đa 100 ký tự' })
   @IsOptional()
   name?: string;
 
@@ -40,10 +49,6 @@ export class UpdateSprintDto {
   @IsOptional()
   endDate?: string;
 
-  @IsEnum(SprintStatus)
-  @IsOptional()
-  status?: SprintStatus;
-
   @IsInt()
   @IsOptional()
   position?: number;
@@ -51,6 +56,7 @@ export class UpdateSprintDto {
 
 export class StartSprintDto {
   @IsString()
+  @MaxLength(100, { message: 'Tên Sprint tối đa 100 ký tự' })
   @IsOptional()
   name?: string;
 
@@ -68,7 +74,7 @@ export class StartSprintDto {
 }
 
 export class CompleteSprintDto {
-  @IsString()
+  @IsUUID()
   @IsOptional()
   targetSprintId?: string | null;
 }

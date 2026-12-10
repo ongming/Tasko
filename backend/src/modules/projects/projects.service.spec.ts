@@ -922,6 +922,95 @@ describe('ProjectsService - Unit Tests', () => {
         BadRequestException,
       );
     });
+
+    it('updateWorkType cho phép đổi màu/icon của Module nhưng chặn đổi thành Subtask hoặc đổi tên Module', async () => {
+      projectRepo.findOne = vi.fn().mockResolvedValue({ id: 'proj-1' });
+      workTypeRepo.findOne = vi.fn().mockResolvedValue({
+        id: 'wt-mod',
+        project_id: 'proj-1',
+        name: 'Module',
+        icon: 'Package',
+        color: 'bg-purple-100',
+        isModule: true,
+      } as WorkType);
+
+      const updated = await service.updateWorkType('proj-1', 'wt-mod', {
+        icon: 'Layers',
+        color: 'bg-indigo-100',
+      });
+      expect(updated.icon).toBe('Layers');
+      expect(updated.color).toBe('bg-indigo-100');
+
+      await expect(
+        service.updateWorkType('proj-1', 'wt-mod', { isSubtask: true }),
+      ).rejects.toThrow('Không thể chuyển loại công việc Module thành loại công việc con');
+
+      await expect(
+        service.updateWorkType('proj-1', 'wt-mod', { name: 'Custom Name' }),
+      ).rejects.toThrow('Không thể đổi tên loại công việc Module');
+    });
+
+    it('deleteWorkType chặn chọn Module làm fallbackWorkTypeId và chặn xóa loại tiêu chuẩn cuối cùng', async () => {
+      projectRepo.findOne = vi.fn().mockResolvedValue({ id: 'proj-1' });
+      workTypeRepo.findOne = vi.fn().mockImplementation(async ({ where }: any) => {
+        if (where.id === 'wt-task') return { id: 'wt-task', project_id: 'proj-1', isModule: false } as WorkType;
+        if (where.id === 'wt-mod') return { id: 'wt-mod', project_id: 'proj-1', isModule: true } as WorkType;
+        return null;
+      });
+      workTypeRepo.find = vi.fn().mockResolvedValue([
+        { id: 'wt-mod', isModule: true },
+        { id: 'wt-task', isModule: false },
+        { id: 'wt-bug', isModule: false },
+      ] as WorkType[]);
+      taskRepo.count = vi.fn().mockResolvedValue(2);
+
+      await expect(
+        service.deleteWorkType('proj-1', 'wt-task', { fallbackWorkTypeId: 'wt-mod' }),
+      ).rejects.toThrow('Không thể chọn loại công việc Module làm loại thay thế');
+
+      // Chặn xóa loại tiêu chuẩn cuối cùng
+      workTypeRepo.find = vi.fn().mockResolvedValue([
+        { id: 'wt-mod', isModule: true },
+        { id: 'wt-task', isModule: false },
+      ] as WorkType[]);
+      await expect(service.deleteWorkType('proj-1', 'wt-task')).rejects.toThrow(
+        'Không thể xóa loại công việc tiêu chuẩn cuối cùng của dự án!',
+      );
+    });
+
+    it('deleteStatus chặn xóa cột cuối cùng, tự chuyển task đã xóa mềm và gán lại is_default', async () => {
+      projectRepo.findOne = vi.fn().mockResolvedValue({ id: 'proj-1' });
+      statusRepo.findOne = vi.fn().mockResolvedValue({
+        id: 'st-only',
+        project_id: 'proj-1',
+        is_default: true,
+      } as Status);
+      statusRepo.find = vi.fn().mockResolvedValue([{ id: 'st-only', is_default: true } as Status]);
+
+      await expect(service.deleteStatus('proj-1', 'st-only')).rejects.toThrow(
+        'Không thể xóa cột trạng thái cuối cùng của dự án!',
+      );
+
+      // Có 0 task active nhưng 1 task đã xóa mềm -> tự migrate sang cột còn lại & gán lại is_default
+      statusRepo.find = vi.fn().mockResolvedValue([
+        { id: 'st-only', is_default: true, position: 1000 },
+        { id: 'st-next', is_default: false, position: 2000 },
+      ] as Status[]);
+      taskRepo.count = vi.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+
+      const res = await service.deleteStatus('proj-1', 'st-only');
+      expect(res.success).toBe(true);
+      expect(mockQueryRunner.manager.update).toHaveBeenCalledWith(
+        Task,
+        { project_id: 'proj-1', status_id: 'st-only' },
+        { status_id: 'st-next' },
+      );
+      expect(mockQueryRunner.manager.update).toHaveBeenCalledWith(
+        Status,
+        { id: 'st-next', project_id: 'proj-1' },
+        { is_default: true },
+      );
+    });
   });
 
   describe('Starred Projects', () => {

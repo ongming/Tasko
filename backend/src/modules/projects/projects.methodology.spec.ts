@@ -238,7 +238,7 @@ describe('ProjectsService - Methodology Creation & Switching Rules', () => {
       expect(projectRepo.save).not.toHaveBeenCalled();
     });
 
-    it('cho phép đổi SCRUM -> KANBAN khi không còn Sprint ACTIVE, đồng bộ settings và không xóa Sprint/Task', async () => {
+    it('cho phép đổi SCRUM -> KANBAN khi không còn Sprint ACTIVE, gỡ sprint_id & xóa Sprint PLANNED nhưng giữ Sprint COMPLETED', async () => {
       vi.mocked(projectRepo.findOne!).mockResolvedValue({
         id: 'proj-1',
         workspace_id: mockWorkspaceId,
@@ -246,6 +246,9 @@ describe('ProjectsService - Methodology Creation & Switching Rules', () => {
         settings: { method_id: 'scrum', views: ['control', 'board', 'backlog', 'list'] },
       } as Project);
       vi.mocked(sprintRepo.findOne!).mockResolvedValue(null);
+      vi.mocked(sprintRepo.find!).mockResolvedValue([
+        { id: 'sp-planned-1', project_id: 'proj-1', status: SprintStatus.PLANNED } as Sprint,
+      ]);
 
       const result = await service.updateSettings(mockUserId, 'proj-1', {
         methodology: ProjectMethodology.KANBAN,
@@ -255,11 +258,47 @@ describe('ProjectsService - Methodology Creation & Switching Rules', () => {
       expect(result.settings?.method_id).toBe('kanban');
       expect(result.settings?.views).not.toContain('backlog');
       expect(result.settings?.views).toContain('list');
-      expect(sprintRepo.remove).not.toHaveBeenCalled();
-      expect(sprintRepo.delete).not.toHaveBeenCalled();
+      expect(taskRepo.update).toHaveBeenCalledTimes(1);
+      expect(sprintRepo.delete).toHaveBeenCalledTimes(1);
       expect(taskRepo.remove).not.toHaveBeenCalled();
       expect(taskRepo.delete).not.toHaveBeenCalled();
-      expect(taskRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('chặn updateSettings khi methodology và settings.method_id mâu thuẫn nhau', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: 'proj-1',
+        workspace_id: mockWorkspaceId,
+        methodology: ProjectMethodology.SCRUM,
+        settings: { method_id: 'scrum', views: ['control', 'board', 'backlog'] },
+      } as Project);
+
+      await expect(
+        service.updateSettings(mockUserId, 'proj-1', {
+          methodology: ProjectMethodology.KANBAN,
+          settings: { method_id: 'scrum' },
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('chặn lách luật đổi sang Kanban bằng cách chỉ gửi settings.method_id khi còn Sprint ACTIVE', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: 'proj-1',
+        workspace_id: mockWorkspaceId,
+        methodology: ProjectMethodology.SCRUM,
+        settings: { method_id: 'scrum', views: ['control', 'board', 'backlog'] },
+      } as Project);
+      vi.mocked(sprintRepo.findOne!).mockResolvedValue({
+        id: 'sprint-active-1',
+        project_id: 'proj-1',
+        name: 'Sprint 1',
+        status: SprintStatus.ACTIVE,
+      } as Sprint);
+
+      await expect(
+        service.updateSettings(mockUserId, 'proj-1', {
+          settings: { method_id: 'kanban' },
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('cho phép đổi SCRUM <-> SCRUMBAN ngay cả khi có Sprint ACTIVE và đồng bộ settings.method_id', async () => {

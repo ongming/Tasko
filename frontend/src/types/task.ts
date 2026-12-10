@@ -72,6 +72,7 @@ export interface TaskItem {
   estimatedHours?: number | null;
   startDate?: string | null;
   dueDate?: string | null;
+  completedAt?: string | null;
   customFields?: TaskCustomFieldValue[];
   labels?: ProjectLabel[];
   createdAt: string;

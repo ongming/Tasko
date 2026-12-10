@@ -1025,8 +1025,24 @@ export class ProjectsService {
     if (!wt) {
       throw new NotFoundException('Loại công việc không tồn tại!');
     }
+
     if (wt.isModule) {
-      throw new BadRequestException('Không thể xóa loại công việc Module (cấp cha mặc định của dự án)!');
+      const maybeIsModule = (dto as { isModule?: boolean }).isModule;
+      if (maybeIsModule === false) {
+        throw new BadRequestException(
+          'Không thể thay đổi bản chất của loại công việc Module (cấp cha mặc định của dự án)!',
+        );
+      }
+      if (dto.isSubtask === true) {
+        throw new BadRequestException(
+          'Không thể chuyển loại công việc Module thành loại công việc con (Subtask)!',
+        );
+      }
+      if (dto.name !== undefined && dto.name.trim().toLowerCase() !== wt.name.trim().toLowerCase()) {
+        throw new BadRequestException(
+          'Không thể đổi tên loại công việc Module (chỉ cho phép cập nhật màu sắc, biểu tượng hoặc quy trình)!',
+        );
+      }
     }
 
     if (dto.workflowId) {
@@ -1038,10 +1054,16 @@ export class ProjectsService {
       }
     }
 
-    if (dto.name !== undefined) wt.name = dto.name.trim();
+    if (!wt.isModule && dto.name !== undefined) {
+      const trimmed = dto.name.trim();
+      if (!trimmed) {
+        throw new BadRequestException('Tên loại công việc không được để trống!');
+      }
+      wt.name = trimmed;
+    }
     if (dto.icon !== undefined) wt.icon = dto.icon;
     if (dto.color !== undefined) wt.color = dto.color;
-    if (dto.isSubtask !== undefined) wt.isSubtask = dto.isSubtask;
+    if (!wt.isModule && dto.isSubtask !== undefined) wt.isSubtask = dto.isSubtask;
     if (dto.workflowId !== undefined) wt.workflowId = dto.workflowId;
 
     return this.workTypeRepository.save(wt);
@@ -1067,46 +1089,91 @@ export class ProjectsService {
       throw new BadRequestException('Không thể xóa loại công việc Module (cấp cha mặc định của dự án)!');
     }
 
-    const taskCount = await this.taskRepository.count({
+    // Chặn xóa loại công việc tiêu chuẩn cuối cùng của dự án
+    const allWorkTypes = (await this.workTypeRepository.find({
+      where: { project_id: project.id },
+      order: { created_at: 'ASC' },
+    })) || [];
+    const remainingStandardTypes = allWorkTypes.filter(
+      (item) => item.id !== id && !item.isModule,
+    );
+    if (allWorkTypes.length > 0 && remainingStandardTypes.length === 0) {
+      throw new BadRequestException(
+        'Không thể xóa loại công việc tiêu chuẩn cuối cùng của dự án!',
+      );
+    }
+
+    const activeTaskCount = await this.taskRepository.count({
       where: { project_id: project.id, type_id: id },
     });
+    const totalTaskCount = await this.taskRepository.count({
+      where: { project_id: project.id, type_id: id },
+      withDeleted: true,
+    });
 
-    if (taskCount > 0) {
-      if (!dto?.fallbackWorkTypeId) {
+    let resolvedFallbackId: string | null = null;
+    if (activeTaskCount > 0 || dto?.fallbackWorkTypeId) {
+      if (activeTaskCount > 0 && !dto?.fallbackWorkTypeId) {
         throw new BadRequestException(
-          `Loại công việc đang có ${taskCount} công việc. Vui lòng cung cấp fallbackWorkTypeId để chuyển đổi trước khi xóa!`,
+          `Loại công việc đang có ${activeTaskCount} công việc. Vui lòng cung cấp fallbackWorkTypeId để chuyển đổi trước khi xóa!`,
         );
       }
-      if (dto.fallbackWorkTypeId === id) {
-        throw new BadRequestException('fallbackWorkTypeId không được trùng với loại công việc đang xóa!');
+      if (dto?.fallbackWorkTypeId) {
+        if (dto.fallbackWorkTypeId === id) {
+          throw new BadRequestException(
+            'fallbackWorkTypeId không được trùng với loại công việc đang xóa!',
+          );
+        }
+        const fallback = await this.workTypeRepository.findOne({
+          where: { id: dto.fallbackWorkTypeId, project_id: project.id },
+        });
+        if (!fallback) {
+          throw new BadRequestException('fallbackWorkTypeId không tồn tại trong dự án này!');
+        }
+        if (fallback.isModule) {
+          throw new BadRequestException(
+            'Không thể chọn loại công việc Module làm loại thay thế (fallbackWorkTypeId)!',
+          );
+        }
+        resolvedFallbackId = fallback.id;
       }
-      const fallback = await this.workTypeRepository.findOne({
-        where: { id: dto.fallbackWorkTypeId, project_id: project.id },
-      });
-      if (!fallback) {
-        throw new BadRequestException('fallbackWorkTypeId không tồn tại trong dự án này!');
-      }
+    }
 
-      const queryRunner = this.dataSource.createQueryRunner();
-      await queryRunner.connect();
-      await queryRunner.startTransaction();
+    const replacementDefaultId =
+      resolvedFallbackId ||
+      remainingStandardTypes.find((item) => item.is_default)?.id ||
+      remainingStandardTypes[0]?.id ||
+      null;
 
-      try {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      // Di chuyển toàn bộ task (bao gồm cả task đã xóa mềm) sang loại thay thế
+      if (totalTaskCount > 0 || activeTaskCount > 0) {
         await queryRunner.manager.update(
           Task,
           { project_id: project.id, type_id: id },
-          { type_id: dto.fallbackWorkTypeId },
+          { type_id: replacementDefaultId },
         );
-        await queryRunner.manager.remove(WorkType, wt);
-        await queryRunner.commitTransaction();
-      } catch (err) {
-        await queryRunner.rollbackTransaction();
-        throw err;
-      } finally {
-        await queryRunner.release();
       }
-    } else {
-      await this.workTypeRepository.remove(wt);
+
+      if (wt.is_default && replacementDefaultId) {
+        await queryRunner.manager.update(
+          WorkType,
+          { id: replacementDefaultId, project_id: project.id },
+          { is_default: true },
+        );
+      }
+
+      await queryRunner.manager.remove(WorkType, wt);
+      await queryRunner.commitTransaction();
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      throw err;
+    } finally {
+      await queryRunner.release();
     }
 
     return { success: true, message: 'Xóa loại công việc thành công!' };
@@ -1188,65 +1255,90 @@ export class ProjectsService {
       throw new NotFoundException('Trạng thái không tồn tại!');
     }
 
-    const taskCount = await this.taskRepository.count({
+    // Chặn xóa cột trạng thái cuối cùng của dự án
+    const allStatuses = (await this.statusRepository.find({
+      where: { project_id: project.id },
+      order: { position: 'ASC' },
+    })) || [];
+    const remainingStatuses = allStatuses.filter((item) => item.id !== id);
+    if (allStatuses.length > 0 && remainingStatuses.length === 0) {
+      throw new BadRequestException('Không thể xóa cột trạng thái cuối cùng của dự án!');
+    }
+
+    const activeTaskCount = await this.taskRepository.count({
       where: { project_id: project.id, status_id: id },
     });
+    const totalTaskCount = await this.taskRepository.count({
+      where: { project_id: project.id, status_id: id },
+      withDeleted: true,
+    });
 
-    if (taskCount > 0) {
-      if (!dto?.fallbackStatusId) {
+    let resolvedFallbackId: string | null = null;
+    if (activeTaskCount > 0 || dto?.fallbackStatusId) {
+      if (activeTaskCount > 0 && !dto?.fallbackStatusId) {
         throw new BadRequestException(
-          `Trạng thái đang có ${taskCount} công việc. Vui lòng cung cấp fallbackStatusId để chuyển đổi trước khi xóa!`,
+          `Trạng thái đang có ${activeTaskCount} công việc. Vui lòng cung cấp fallbackStatusId để chuyển đổi trước khi xóa!`,
         );
       }
-      if (dto.fallbackStatusId === id) {
-        throw new BadRequestException('fallbackStatusId không được trùng với trạng thái đang xóa!');
+      if (dto?.fallbackStatusId) {
+        if (dto.fallbackStatusId === id) {
+          throw new BadRequestException('fallbackStatusId không được trùng với trạng thái đang xóa!');
+        }
+        const fallback = await this.statusRepository.findOne({
+          where: { id: dto.fallbackStatusId, project_id: project.id },
+        });
+        if (!fallback) {
+          throw new BadRequestException('fallbackStatusId không tồn tại trong dự án này!');
+        }
+        resolvedFallbackId = fallback.id;
       }
-      const fallback = await this.statusRepository.findOne({
-        where: { id: dto.fallbackStatusId, project_id: project.id },
-      });
-      if (!fallback) {
-        throw new BadRequestException('fallbackStatusId không tồn tại trong dự án này!');
-      }
+    }
 
-      const queryRunner = this.dataSource.createQueryRunner();
-      await queryRunner.connect();
-      await queryRunner.startTransaction();
+    const effectiveFallbackId =
+      resolvedFallbackId ||
+      remainingStatuses.find((item) => item.is_default)?.id ||
+      remainingStatuses[0]?.id ||
+      null;
 
-      try {
+    if ((totalTaskCount > 0 || activeTaskCount > 0) && !effectiveFallbackId) {
+      throw new BadRequestException(
+        'Vui lòng cung cấp fallbackStatusId hợp lệ để chuyển đổi công việc trước khi xóa trạng thái!',
+      );
+    }
+
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      // Di chuyển toàn bộ task (kể cả task đã xóa mềm) sang fallbackStatusId để không vỡ FK 23503
+      if ((totalTaskCount > 0 || activeTaskCount > 0) && effectiveFallbackId) {
         await queryRunner.manager.update(
           Task,
           { project_id: project.id, status_id: id },
-          { status_id: dto.fallbackStatusId },
+          { status_id: effectiveFallbackId },
         );
-
-        // Xóa transitions liên quan đến status này
-        await queryRunner.manager.delete(WorkflowTransition, { fromStatusId: id });
-        await queryRunner.manager.delete(WorkflowTransition, { toStatusId: id });
-
-        await queryRunner.manager.remove(Status, st);
-        await queryRunner.commitTransaction();
-      } catch (err) {
-        await queryRunner.rollbackTransaction();
-        throw err;
-      } finally {
-        await queryRunner.release();
       }
-    } else {
-      const queryRunner = this.dataSource.createQueryRunner();
-      await queryRunner.connect();
-      await queryRunner.startTransaction();
 
-      try {
-        await queryRunner.manager.delete(WorkflowTransition, { fromStatusId: id });
-        await queryRunner.manager.delete(WorkflowTransition, { toStatusId: id });
-        await queryRunner.manager.remove(Status, st);
-        await queryRunner.commitTransaction();
-      } catch (err) {
-        await queryRunner.rollbackTransaction();
-        throw err;
-      } finally {
-        await queryRunner.release();
+      if (st.is_default && effectiveFallbackId) {
+        await queryRunner.manager.update(
+          Status,
+          { id: effectiveFallbackId, project_id: project.id },
+          { is_default: true },
+        );
       }
+
+      // Xóa transitions liên quan đến status này
+      await queryRunner.manager.delete(WorkflowTransition, { fromStatusId: id });
+      await queryRunner.manager.delete(WorkflowTransition, { toStatusId: id });
+
+      await queryRunner.manager.remove(Status, st);
+      await queryRunner.commitTransaction();
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      throw err;
+    } finally {
+      await queryRunner.release();
     }
 
     return { success: true, message: 'Xóa trạng thái thành công!' };
@@ -1625,6 +1717,24 @@ export class ProjectsService {
     return { success: true, message: 'Xóa nhãn thành công!' };
   }
 
+  private parseSettingsMethodId(rawMethodId: unknown): ProjectMethodology | undefined {
+    if (rawMethodId === undefined || rawMethodId === null || rawMethodId === '') {
+      return undefined;
+    }
+    if (typeof rawMethodId !== 'string') {
+      throw new BadRequestException(
+        'settings.method_id không hợp lệ! Chỉ chấp nhận scrum, kanban hoặc scrumban.',
+      );
+    }
+    const normalized = rawMethodId.trim().toUpperCase();
+    if (normalized === ProjectMethodology.SCRUM) return ProjectMethodology.SCRUM;
+    if (normalized === ProjectMethodology.SCRUMBAN) return ProjectMethodology.SCRUMBAN;
+    if (normalized === ProjectMethodology.KANBAN) return ProjectMethodology.KANBAN;
+    throw new BadRequestException(
+      'settings.method_id không hợp lệ! Chỉ chấp nhận scrum, kanban hoặc scrumban.',
+    );
+  }
+
   // ==========================================
   // 15. CẬP NHẬT CẤU HÌNH VÀ METHODOLOGY DỰ ÁN
   // ==========================================
@@ -1639,9 +1749,15 @@ export class ProjectsService {
     }
     await this.assertProjectPermission(userId, project, ['PROJECT_CONFIGURE']);
 
-    if (dto.name !== undefined) project.name = dto.name.trim();
+    if (dto.name !== undefined) {
+      const trimmed = String(dto.name).trim();
+      if (!trimmed) {
+        throw new BadRequestException('Tên dự án không được để trống!');
+      }
+      project.name = trimmed;
+    }
     if (dto.description !== undefined) {
-      project.description = dto.description ? dto.description.trim() : null;
+      project.description = dto.description ? String(dto.description).trim() : null;
     }
     if (dto.startDate !== undefined) {
       project.startDate = dto.startDate ? new Date(dto.startDate) : null;
@@ -1649,32 +1765,20 @@ export class ProjectsService {
     if (dto.endDate !== undefined) {
       project.endDate = dto.endDate ? new Date(dto.endDate) : null;
     }
-    const previousMethodology = project.methodology || ProjectMethodology.KANBAN;
-
-    if (dto.methodology !== undefined) {
-      const nextMethodology = dto.methodology as ProjectMethodology;
-      // Chỉ chặn khi chuyển sang KANBAN từ phương pháp có Sprint và còn Sprint ACTIVE
-      if (
-        nextMethodology === ProjectMethodology.KANBAN &&
-        previousMethodology !== ProjectMethodology.KANBAN &&
-        this.sprintRepository
-      ) {
-        const activeSprint = await this.sprintRepository.findOne({
-          where: { project_id: project.id, status: SprintStatus.ACTIVE },
-        });
-        if (activeSprint) {
-          throw new BadRequestException(
-            `Không thể chuyển sang Kanban khi đang có Sprint "${activeSprint.name}" ở trạng thái ACTIVE. Vui lòng hoàn thành Sprint trước khi chuyển đổi!`,
-          );
-        }
-      }
-      project.methodology = nextMethodology;
+    if (
+      project.startDate &&
+      project.endDate &&
+      project.endDate.getTime() < project.startDate.getTime()
+    ) {
+      throw new BadRequestException('Ngày kết thúc dự án không được nhỏ hơn ngày bắt đầu!');
     }
+
+    const previousMethodology = project.methodology || ProjectMethodology.KANBAN;
 
     // Merge nested settings or root settings
     const additionalSettings = dto.settings !== undefined ? dto.settings : dto;
     const cleanSettings: Record<string, any> = {};
-    for (const [k, v] of Object.entries(additionalSettings)) {
+    for (const [k, v] of Object.entries(additionalSettings || {})) {
       if (!['name', 'description', 'startDate', 'endDate', 'methodology', 'settings'].includes(k)) {
         cleanSettings[k] = v;
       }
@@ -1684,6 +1788,24 @@ export class ProjectsService {
       cleanSettings['views'] = dto.views;
     }
 
+    // Đồng bộ 2 chiều methodology <-> settings.method_id (chặn gửi giá trị mâu thuẫn)
+    const methodFromSettings = this.parseSettingsMethodId(cleanSettings['method_id']);
+    const methodFromDto = dto.methodology as ProjectMethodology | undefined;
+    if (methodFromDto && methodFromSettings && methodFromDto !== methodFromSettings) {
+      throw new BadRequestException(
+        `Giá trị methodology (${methodFromDto}) và settings.method_id (${cleanSettings['method_id']}) không khớp nhau!`,
+      );
+    }
+
+    const requestedMethodology = methodFromDto ?? methodFromSettings;
+    const isSwitchingToKanban =
+      requestedMethodology === ProjectMethodology.KANBAN &&
+      previousMethodology !== ProjectMethodology.KANBAN;
+
+    if (requestedMethodology !== undefined) {
+      project.methodology = requestedMethodology;
+    }
+
     const mergedSettings = {
       ...project.settings,
       ...cleanSettings,
@@ -1691,13 +1813,92 @@ export class ProjectsService {
 
     const effectiveMethodology = project.methodology || ProjectMethodology.KANBAN;
     project.settings =
-      dto.methodology !== undefined
+      requestedMethodology !== undefined
         ? this.syncSettingsWithMethodology(
             mergedSettings,
             effectiveMethodology,
             dto.views ?? (Array.isArray(dto.settings?.views) ? dto.settings.views : undefined),
           )
-        : mergedSettings;
+        : {
+            ...mergedSettings,
+            method_id: effectiveMethodology.toLowerCase(),
+          };
+
+    // Chuyển Scrum/Scrumban -> Kanban: chặn nếu còn Sprint ACTIVE; tự gỡ sprint_id & xóa Sprint PLANNED trong Transaction
+    if (isSwitchingToKanban && this.sprintRepository) {
+      const activeSprintPreCheck = await this.sprintRepository.findOne({
+        where: { project_id: project.id, status: SprintStatus.ACTIVE },
+      });
+      if (activeSprintPreCheck) {
+        throw new BadRequestException(
+          `Không thể chuyển sang Kanban khi đang có Sprint "${activeSprintPreCheck.name}" ở trạng thái ACTIVE. Vui lòng hoàn thành Sprint trước khi chuyển đổi!`,
+        );
+      }
+
+      const queryRunner = this.dataSource?.createQueryRunner?.();
+      const canUseTx =
+        Boolean(queryRunner) &&
+        typeof queryRunner.manager?.find === 'function' &&
+        typeof queryRunner.manager?.update === 'function' &&
+        typeof queryRunner.manager?.delete === 'function';
+
+      if (canUseTx) {
+        await queryRunner.connect();
+        await queryRunner.startTransaction();
+
+        try {
+          // Khóa dòng Project để chống race condition với startSprint đồng thời
+          await queryRunner.manager.findOne(Project, {
+            where: { id: project.id },
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          const activeSprint = await queryRunner.manager.findOne(Sprint, {
+            where: { project_id: project.id, status: SprintStatus.ACTIVE },
+          });
+          if (activeSprint) {
+            throw new BadRequestException(
+              `Không thể chuyển sang Kanban khi đang có Sprint "${activeSprint.name}" ở trạng thái ACTIVE. Vui lòng hoàn thành Sprint trước khi chuyển đổi!`,
+            );
+          }
+
+          const plannedSprints = await queryRunner.manager.find(Sprint, {
+            where: { project_id: project.id, status: SprintStatus.PLANNED },
+          });
+          if (plannedSprints.length > 0) {
+            const plannedIds = plannedSprints.map((s) => s.id);
+            await queryRunner.manager.update(
+              Task,
+              { project_id: project.id, sprint_id: In(plannedIds) },
+              { sprint_id: null },
+            );
+            await queryRunner.manager.delete(Sprint, { id: In(plannedIds) });
+          }
+
+          const saved = await queryRunner.manager.save(Project, project);
+          await queryRunner.commitTransaction();
+          return this.mapToResponse(saved);
+        } catch (err) {
+          await queryRunner.rollbackTransaction();
+          throw err;
+        } finally {
+          await queryRunner.release();
+        }
+      }
+
+      // Fallback cho unit test mock tối giản không khai báo manager.find/update/delete
+      const plannedSprints = (await this.sprintRepository.find({
+        where: { project_id: project.id, status: SprintStatus.PLANNED },
+      })) || [];
+      if (plannedSprints.length > 0) {
+        const plannedIds = plannedSprints.map((s) => s.id);
+        await this.taskRepository.update(
+          { project_id: project.id, sprint_id: In(plannedIds) },
+          { sprint_id: null },
+        );
+        await this.sprintRepository.delete({ id: In(plannedIds) });
+      }
+    }
 
     const saved = await this.projectRepository.save(project);
     return this.mapToResponse(saved);

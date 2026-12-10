@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { SprintsService } from './sprints.service.js';
@@ -9,6 +11,7 @@ import { Sprint, SprintStatus } from './entities/sprint.entity.js';
 import { Task } from '../tasks/entities/task.entity.js';
 import { Project, ProjectMethodology } from '../projects/entities/project.entity.js';
 import { StatusCategory } from '../projects/entities/status.entity.js';
+import { UpdateSprintDto } from './dto/sprint.dto.js';
 
 describe('SprintsService - Unit Tests', () => {
   let service: SprintsService;
@@ -332,6 +335,168 @@ describe('SprintsService - Unit Tests', () => {
 
       const result = await service.createSprint('user-1', mockProjectId, { name: 'Sprint SB1' });
       expect(result.name).toBe('Sprint SB1');
+    });
+  });
+
+  describe('P1 Sprint State Machine & SQL Aggregation', () => {
+    it('UpdateSprintDto từ chối trường status khi bật forbidNonWhitelisted', async () => {
+      const dto = plainToInstance(UpdateSprintDto, {
+        name: 'Sprint 1',
+        status: SprintStatus.ACTIVE,
+      });
+      const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+      expect(errors.some((e) => e.property === 'status')).toBe(true);
+    });
+
+    it('getSprints sử dụng SQL GROUP BY qua createQueryBuilder để thống kê điểm và số task', async () => {
+      const mockQb = {
+        leftJoin: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        setParameter: vi.fn().mockReturnThis(),
+        groupBy: vi.fn().mockReturnThis(),
+        getRawMany: vi.fn().mockResolvedValue([
+          {
+            sprintId: mockSprintId,
+            taskCount: '4',
+            completedTaskCount: '2',
+            totalPoints: '13',
+            completedPoints: '8',
+          },
+        ]),
+      };
+      taskRepo.createQueryBuilder = vi.fn().mockReturnValue(mockQb);
+      vi.mocked(sprintRepo.find!).mockResolvedValue([
+        {
+          id: mockSprintId,
+          project_id: mockProjectId,
+          name: 'Sprint SQL',
+          goal: null,
+          status: SprintStatus.ACTIVE,
+          start_date: null,
+          end_date: null,
+          position: 1000,
+        } as Sprint,
+      ]);
+
+      const result = await service.getSprints(mockProjectId);
+      expect(mockQb.groupBy).toHaveBeenCalledWith('task.sprint_id');
+      expect(result[0]).toMatchObject({
+        taskCount: 4,
+        completedTaskCount: 2,
+        totalPoints: 13,
+        completedPoints: 8,
+      });
+    });
+
+    it('startSprint chặn khi Sprint không ở trạng thái PLANNED hoặc endDate <= startDate', async () => {
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.COMPLETED,
+      } as Sprint);
+
+      await expect(
+        service.startSprint('user-1', mockSprintId, {
+          startDate: '2026-01-01',
+          endDate: '2026-01-14',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.PLANNED,
+      } as Sprint);
+
+      await expect(
+        service.startSprint('user-1', mockSprintId, {
+          startDate: '2026-01-14',
+          endDate: '2026-01-14',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('completeSprint chặn Sprint không ACTIVE, chặn targetSprintId trùng chính nó hoặc đã COMPLETED, và dùng 1 bulk update', async () => {
+      // 1. Chặn Sprint PLANNED
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.PLANNED,
+      } as Sprint);
+      await expect(service.completeSprint('user-1', mockSprintId, {})).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // 2. Chặn targetSprintId === sprint.id
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.ACTIVE,
+      } as Sprint);
+      await expect(
+        service.completeSprint('user-1', mockSprintId, { targetSprintId: mockSprintId }),
+      ).rejects.toThrow(BadRequestException);
+
+      // 3. Chặn targetSprintId trỏ tới Sprint COMPLETED
+      vi.mocked(sprintRepo.findOne!)
+        .mockResolvedValueOnce({
+          id: mockSprintId,
+          project_id: mockProjectId,
+          status: SprintStatus.ACTIVE,
+        } as Sprint)
+        .mockResolvedValueOnce({
+          id: 'sprint-done-999',
+          project_id: mockProjectId,
+          status: SprintStatus.COMPLETED,
+        } as Sprint);
+      await expect(
+        service.completeSprint('user-1', mockSprintId, { targetSprintId: 'sprint-done-999' }),
+      ).rejects.toThrow(BadRequestException);
+
+      // 4. Bulk update khi chuyển nhiều task chưa xong
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.ACTIVE,
+      } as Sprint);
+      vi.mocked(taskRepo.find!).mockResolvedValueOnce([
+        { id: 't1', status: { category: StatusCategory.TODO } },
+        { id: 't2', status: { category: StatusCategory.IN_PROGRESS } },
+        { id: 't3', status: { category: StatusCategory.DONE } },
+      ] as any);
+      vi.mocked(sprintRepo.save!).mockResolvedValueOnce({
+        id: mockSprintId,
+        status: SprintStatus.COMPLETED,
+      } as Sprint);
+
+      const res = await service.completeSprint('user-1', mockSprintId, {});
+      expect(res.completedTaskCount).toBe(1);
+      expect(res.uncompletedTaskCount).toBe(2);
+      expect(taskRepo.update).toHaveBeenCalledTimes(1);
+      expect(taskRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('deleteSprint chặn xóa Sprint ACTIVE hoặc COMPLETED', async () => {
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.ACTIVE,
+      } as Sprint);
+      await expect(service.deleteSprint('user-1', mockSprintId)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: mockSprintId,
+        project_id: mockProjectId,
+        status: SprintStatus.COMPLETED,
+      } as Sprint);
+      await expect(service.deleteSprint('user-1', mockSprintId)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 });

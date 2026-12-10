@@ -2,9 +2,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { TasksService } from './tasks.service.js';
+import { CreateTaskDto } from './dto/task.dto.js';
 import { Task, TaskPriority } from './entities/task.entity.js';
 import { Status, StatusCategory } from '../projects/entities/status.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
@@ -17,7 +20,7 @@ import { Workflow } from '../projects/entities/workflow.entity.js';
 import { Label } from '../projects/entities/label.entity.js';
 import { TaskLabel } from '../projects/entities/task-label.entity.js';
 import { WorkspaceMember } from '../workspaces/entities/workspace-member.entity.js';
-import { Sprint } from '../sprints/entities/sprint.entity.js';
+import { Sprint, SprintStatus } from '../sprints/entities/sprint.entity.js';
 
 describe('TasksService - Unit Tests', () => {
   let service: TasksService;
@@ -906,6 +909,312 @@ describe('TasksService - Unit Tests', () => {
         toStatusId: 'status-in-progress',
       });
       expect(result.statusId).toBe('status-in-progress');
+    });
+  });
+
+  describe('P1 Group 2 — Validation, WIP exclusions, completed_at, Sprint & Hierarchy rules', () => {
+    it('CreateTaskDto chặn title > 255 ký tự, storyPoints âm, estimatedHours âm hoặc > 999999.99', async () => {
+      const invalidDto = plainToInstance(CreateTaskDto, {
+        title: 'A'.repeat(256),
+        storyPoints: -1,
+        estimatedHours: 1000000,
+      });
+      const errors = await validate(invalidDto);
+      const props = errors.map((e) => e.property);
+      expect(props).toContain('title');
+      expect(props).toContain('storyPoints');
+      expect(props).toContain('estimatedHours');
+    });
+
+    it('chặn gán task vào Sprint trên dự án KANBAN hoặc vào Sprint đã COMPLETED', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValueOnce({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.KANBAN,
+      } as Project);
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({ id: 'st-1', is_default: true } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValueOnce({ id: 'wt-1', isModule: false } as WorkType);
+
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Task Kanban Sprint',
+          sprintId: 'sprint-1',
+        }),
+      ).rejects.toThrow('Dự án Kanban không hỗ trợ gán công việc vào Sprint!');
+
+      vi.mocked(projectRepo.findOne!).mockResolvedValueOnce({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.SCRUM,
+      } as Project);
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({ id: 'st-1', is_default: true } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValueOnce({ id: 'wt-1', isModule: false } as WorkType);
+      vi.mocked(sprintRepo.findOne!).mockResolvedValueOnce({
+        id: 'sprint-done',
+        project_id: mockProjectId,
+        status: SprintStatus.COMPLETED,
+      } as Sprint);
+
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Task Done Sprint',
+          sprintId: 'sprint-done',
+        }),
+      ).rejects.toThrow('Không thể gán công việc vào Sprint đã hoàn thành');
+    });
+
+    it('WIP Limit bỏ qua Module và Subtask, và kiểm tra khi đổi sprintId trong SCRUMBAN', async () => {
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.KANBAN,
+      } as Project);
+      vi.mocked(statusRepo.findOne!).mockResolvedValue({
+        id: 'st-wip',
+        name: 'In Progress',
+        project_id: mockProjectId,
+        wipLimit: 1,
+      } as Status);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValue({
+        id: 'wt-mod',
+        isModule: true,
+      } as WorkType);
+      vi.mocked(taskRepo.count!).mockResolvedValue(5); // vượt WIP = 1 nhưng là Module
+      vi.mocked(taskRepo.save!).mockResolvedValue({ id: mockTaskId } as Task);
+      vi.mocked(taskRepo.findOne!).mockResolvedValue({
+        id: mockTaskId,
+        project_id: mockProjectId,
+        task_key: 'PROJ-6',
+        title: 'Module B',
+        status: { id: 'st-wip', name: 'In Progress', category: StatusCategory.IN_PROGRESS },
+        type: { id: 'wt-mod', name: 'Module', isModule: true },
+      } as any);
+
+      // Module không bị WIP chặn
+      const createdModule = await service.createTask('user-1', mockProjectId, {
+        title: 'Module B',
+        typeId: 'wt-mod',
+        statusId: 'st-wip',
+      });
+      expect(createdModule.id).toBe(mockTaskId);
+
+      // SCRUMBAN: moveTask chỉ đổi sprintId (cùng cột) vẫn phải kiểm tra WIP limit ở sprint đích
+      vi.mocked(projectRepo.findOne!).mockResolvedValue({
+        id: mockProjectId,
+        key: 'PROJ',
+        methodology: ProjectMethodology.SCRUMBAN,
+      } as Project);
+      vi.mocked(sprintRepo.findOne!).mockResolvedValue({
+        id: 'sprint-2',
+        project_id: mockProjectId,
+        status: SprintStatus.ACTIVE,
+      } as Sprint);
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: mockTaskId,
+        project_id: mockProjectId,
+        sprint_id: 'sprint-1',
+        status_id: 'st-wip',
+        parent_task_id: null,
+        status: { id: 'st-wip', name: 'In Progress', wipLimit: 1, project_id: mockProjectId },
+        type: { id: 'wt-1', isModule: false },
+      } as any);
+      vi.mocked(taskRepo.count!).mockResolvedValueOnce(1);
+
+      await expect(
+        service.moveTask('user-1', mockTaskId, { sprintId: 'sprint-2' }),
+      ).rejects.toThrow('WIP Limit');
+    });
+
+    it('cập nhật completed_at khi vào DONE và reset null khi rời DONE', async () => {
+      const taskInProgress = {
+        id: mockTaskId,
+        project_id: mockProjectId,
+        status_id: 'st-prog',
+        completed_at: null as Date | null,
+        status: { id: 'st-prog', name: 'In Progress', category: StatusCategory.IN_PROGRESS },
+        type: { id: 'wt-1', isModule: false, workflowId: null },
+      } as any;
+      vi.mocked(taskRepo.findOne!)
+        .mockResolvedValueOnce(taskInProgress)
+        .mockResolvedValueOnce({
+          ...taskInProgress,
+          status_id: 'st-done',
+          status: { id: 'st-done', name: 'Done', category: StatusCategory.DONE },
+          completed_at: new Date(),
+        });
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({
+        id: 'st-done',
+        name: 'Done',
+        category: StatusCategory.DONE,
+        project_id: mockProjectId,
+      } as Status);
+
+      await service.moveTask('user-1', mockTaskId, { toStatusId: 'st-done' });
+      expect(taskInProgress.completed_at).toBeInstanceOf(Date);
+
+      // Rời DONE -> reset null
+      const taskDone = {
+        ...taskInProgress,
+        status_id: 'st-done',
+        status: { id: 'st-done', name: 'Done', category: StatusCategory.DONE },
+      };
+      vi.mocked(taskRepo.findOne!)
+        .mockResolvedValueOnce(taskDone)
+        .mockResolvedValueOnce({
+          ...taskDone,
+          status_id: 'st-prog',
+          status: { id: 'st-prog', name: 'In Progress', category: StatusCategory.IN_PROGRESS },
+          completed_at: null,
+        });
+      vi.mocked(statusRepo.findOne!).mockResolvedValueOnce({
+        id: 'st-prog',
+        name: 'In Progress',
+        category: StatusCategory.IN_PROGRESS,
+        project_id: mockProjectId,
+      } as Status);
+
+      await service.moveTask('user-1', mockTaskId, { toStatusId: 'st-prog' });
+      expect(taskDone.completed_at).toBeNull();
+    });
+
+    it('bảo toàn phân cấp Module -> Task -> Subtask và gỡ module_id khi xóa Module', async () => {
+      // 1. createTask chặn parentTaskId trỏ tới Module
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: 'mod-1',
+        project_id: mockProjectId,
+        type: { id: 'wt-mod', isModule: true },
+      } as any);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Bad Subtask',
+          parentTaskId: 'mod-1',
+        }),
+      ).rejects.toThrow('Không thể chọn Module làm công việc cha');
+
+      // 2. updateTask chặn biến Module thành Subtask
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: 'mod-1',
+        project_id: mockProjectId,
+        type: { id: 'wt-mod', isModule: true },
+      } as any);
+      await expect(
+        service.updateTask('user-1', 'mod-1', { parentTaskId: 'other-task' }),
+      ).rejects.toThrow('Module không thể trở thành công việc con');
+
+      // 3. updateTask chặn gán parentTaskId lên task đang có subtask con (tránh cây 3 cấp)
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: 'task-with-kids',
+        project_id: mockProjectId,
+        type: { id: 'wt-task', isModule: false },
+      } as any);
+      vi.mocked(taskRepo.count!).mockResolvedValueOnce(2);
+      await expect(
+        service.updateTask('user-1', 'task-with-kids', { parentTaskId: 'parent-1' }),
+      ).rejects.toThrow('tối đa 1 cấp subtask');
+
+      // 4. updateTask chặn đổi typeId sang WorkType có Workflow không chứa status hiện tại
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: mockTaskId,
+        project_id: mockProjectId,
+        status_id: 'st-legacy',
+        type_id: 'wt-old',
+        type: { id: 'wt-old', isModule: false, workflowId: 'wf-1' },
+      } as any);
+      vi.mocked(workTypeRepo.findOne!).mockResolvedValueOnce({
+        id: 'wt-new',
+        project_id: mockProjectId,
+        isModule: false,
+        workflowId: 'wf-2',
+      } as WorkType);
+      vi.mocked(workflowTransitionRepo.find!).mockResolvedValueOnce([
+        { fromStatusId: 'st-a', toStatusId: 'st-b' } as WorkflowTransition,
+      ]);
+      await expect(
+        service.updateTask('user-1', mockTaskId, { typeId: 'wt-new' }),
+      ).rejects.toThrow('không thuộc quy trình');
+
+      // 5. deleteTask khi xóa Module tự gỡ module_id = null trên các task con
+      taskRepo.update = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: 'mod-del',
+        project_id: mockProjectId,
+        reporter_id: 'user-1',
+        subtasks: [],
+        type: { id: 'wt-mod', isModule: true },
+      } as any);
+      await service.deleteTask('user-1', 'mod-del');
+      expect(taskRepo.update).toHaveBeenCalledWith(
+        { project_id: mockProjectId, module_id: 'mod-del' },
+        { module_id: null },
+      );
+    });
+
+    it('kiểm tra ngày startDate <= dueDate và kiểu dữ liệu CustomField (NUMBER, DATE, SELECT, isRequired)', async () => {
+      // dueDate < startDate
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Bad Dates',
+          startDate: '2026-05-10',
+          dueDate: '2026-05-01',
+        }),
+      ).rejects.toThrow('dueDate');
+
+      // CustomField NUMBER sai kiểu
+      vi.mocked(customFieldRepo.find!).mockResolvedValueOnce([
+        {
+          id: 'cf-num',
+          name: 'Budget',
+          fieldType: CustomFieldType.NUMBER,
+          isRequired: false,
+          projectId: mockProjectId,
+        } as CustomField,
+      ]);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Bad Number CF',
+          customFields: [{ customFieldId: 'cf-num', value: 'not-a-number' }],
+        }),
+      ).rejects.toThrow('NUMBER');
+
+      // CustomField SELECT sai option
+      vi.mocked(customFieldRepo.find!).mockResolvedValueOnce([
+        {
+          id: 'cf-sel',
+          name: 'Env',
+          fieldType: CustomFieldType.SELECT,
+          options: ['DEV', 'PROD'],
+          isRequired: false,
+          projectId: mockProjectId,
+        } as CustomField,
+      ]);
+      await expect(
+        service.createTask('user-1', mockProjectId, {
+          title: 'Bad Select CF',
+          customFields: [{ customFieldId: 'cf-sel', value: 'STAGING' }],
+        }),
+      ).rejects.toThrow('SELECT');
+
+      // updateTask chặn xóa rỗng trường isRequired
+      vi.mocked(taskRepo.findOne!).mockResolvedValueOnce({
+        id: mockTaskId,
+        project_id: mockProjectId,
+        status_id: 'st-1',
+        type: { id: 'wt-1', isModule: false },
+      } as any);
+      vi.mocked(customFieldRepo.find!).mockResolvedValueOnce([
+        {
+          id: 'cf-req',
+          name: 'Customer',
+          fieldType: CustomFieldType.TEXT,
+          isRequired: true,
+          projectId: mockProjectId,
+        } as CustomField,
+      ]);
+      await expect(
+        service.updateTask('user-1', mockTaskId, {
+          customFields: [{ customFieldId: 'cf-req', value: '   ' }],
+        }),
+      ).rejects.toThrow('không được để trống');
     });
   });
 });

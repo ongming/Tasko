@@ -8,6 +8,9 @@ import {
   IsUUID,
   IsArray,
   IsDateString,
+  Min,
+  Max,
+  MaxLength,
 } from 'class-validator';
 import { TaskPriority } from '../entities/task.entity.js';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto.js';
@@ -20,6 +23,7 @@ export interface TaskCustomFieldValueInput {
 export class CreateTaskDto {
   @IsString()
   @IsNotEmpty({ message: 'Tiêu đề công việc không được để trống' })
+  @MaxLength(255, { message: 'Tiêu đề công việc tối đa 255 ký tự' })
   title: string;
 
   @IsString()
@@ -38,7 +42,9 @@ export class CreateTaskDto {
   @IsOptional()
   statusId?: string;
 
-  @IsInt()
+  @IsInt({ message: 'Story points phải là số nguyên' })
+  @Min(0, { message: 'Story points không được âm' })
+  @Max(999999, { message: 'Story points vượt quá giới hạn cho phép' })
   @IsOptional()
   storyPoints?: number;
 
@@ -62,7 +68,9 @@ export class CreateTaskDto {
   @IsOptional()
   moduleId?: string | null;
 
-  @IsNumber()
+  @IsNumber({}, { message: 'Thời gian ước lượng phải là số' })
+  @Min(0, { message: 'Thời gian ước lượng không được âm' })
+  @Max(999999.99, { message: 'Thời gian ước lượng tối đa 999999.99 giờ' })
   @IsOptional()
   estimatedHours?: number;
 
@@ -86,6 +94,8 @@ export class CreateTaskDto {
 
 export class UpdateTaskDto {
   @IsString()
+  @IsNotEmpty({ message: 'Tiêu đề công việc không được để trống' })
+  @MaxLength(255, { message: 'Tiêu đề công việc tối đa 255 ký tự' })
   @IsOptional()
   title?: string;
 
@@ -105,7 +115,9 @@ export class UpdateTaskDto {
   @IsOptional()
   statusId?: string;
 
-  @IsInt()
+  @IsInt({ message: 'Story points phải là số nguyên' })
+  @Min(0, { message: 'Story points không được âm' })
+  @Max(999999, { message: 'Story points vượt quá giới hạn cho phép' })
   @IsOptional()
   storyPoints?: number | null;
 
@@ -129,7 +141,9 @@ export class UpdateTaskDto {
   @IsOptional()
   moduleId?: string | null;
 
-  @IsNumber()
+  @IsNumber({}, { message: 'Thời gian ước lượng phải là số' })
+  @Min(0, { message: 'Thời gian ước lượng không được âm' })
+  @Max(999999.99, { message: 'Thời gian ước lượng tối đa 999999.99 giờ' })
   @IsOptional()
   estimatedHours?: number | null;
 
