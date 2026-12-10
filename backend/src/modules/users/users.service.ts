@@ -173,7 +173,18 @@ export class UsersService {
     // Băm mật khẩu mới bằng bcrypt với 10 salt rounds (chuẩn auth.service)
     const saltRounds = 10;
     user.password_hash = await bcrypt.hash(dto.newPassword, saltRounds);
-    await this.userRepository.save(user);
+
+    const manager = this.userRepository.manager;
+    if (manager && 'transaction' in manager && typeof manager.transaction === 'function') {
+      await manager.transaction(async (txManager) => {
+        await txManager.save(User, user);
+        // Thu hồi toàn bộ phiên đăng nhập cũ sau khi đổi mật khẩu
+        await txManager.delete(Session, { user_id: user.id });
+      });
+    } else {
+      await this.userRepository.save(user);
+      await this.sessionRepository.delete({ user_id: user.id });
+    }
 
     return { message: 'Đổi mật khẩu thành công.' };
   }

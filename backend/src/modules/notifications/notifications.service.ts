@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
-import { Between, Repository } from 'typeorm';
+import { Between, In, Repository } from 'typeorm';
 import {
   Notification,
   NotificationDataPayload,
@@ -174,11 +174,12 @@ export class NotificationsService {
       .createQueryBuilder('task')
       .leftJoinAndSelect('task.status', 'status')
       .leftJoinAndSelect('task.assignee', 'assignee')
-      .leftJoinAndSelect('task.project', 'project')
+      .innerJoinAndSelect('task.project', 'project')
       .leftJoinAndSelect('project.workspace', 'workspace')
       .where('task.due_date IS NOT NULL')
       .andWhere('task.due_date <= :end', { end: tomorrowEndUtc })
       .andWhere('task.assignee_id IS NOT NULL')
+      .andWhere('project.deleted_at IS NULL')
       .andWhere('status.category != :done', { done: StatusCategory.DONE });
 
     if (options?.userId) {
@@ -197,13 +198,23 @@ export class NotificationsService {
       };
     }
 
-    // Lấy các thông báo DUE_SOON đã tạo hôm nay để tránh gửi trùng
+    // Lấy các thông báo DUE_SOON đã tạo hôm nay lọc theo userId để tránh gửi trùng & không quét toàn hệ thống
     const endOfTodayUtc = new Date(`${todayKey}T23:59:59.999+07:00`);
+    const assigneeIds = Array.from(
+      new Set(tasks.map((t) => t.assignee_id).filter((id): id is string => Boolean(id))),
+    );
+    const existingWhere: Record<string, any> = {
+      type: NotificationType.DUE_SOON,
+      createdAt: Between(todayStartUtc, endOfTodayUtc),
+    };
+    if (options?.userId) {
+      existingWhere.userId = options.userId;
+    } else if (assigneeIds.length > 0) {
+      existingWhere.userId = In(assigneeIds);
+    }
+
     const existingToday = await this.notificationRepository.find({
-      where: {
-        type: NotificationType.DUE_SOON,
-        createdAt: Between(todayStartUtc, endOfTodayUtc),
-      },
+      where: existingWhere,
     });
     const sentSet = new Set(
       existingToday
@@ -346,6 +357,7 @@ export class NotificationsService {
       },
     });
     if (!task || !task.assignee_id || task.assignee_id === actorUserId) return;
+    if (!task.project || task.project.deleted_at) return;
 
     const workspaceSlug = task.project?.workspace?.slug;
     const projectKey = task.project?.key;

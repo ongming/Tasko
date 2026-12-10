@@ -16,6 +16,7 @@ describe('NotificationsService - Unit Tests', () => {
 
   const mockQb = {
     leftJoinAndSelect: vi.fn().mockReturnThis(),
+    innerJoinAndSelect: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
     andWhere: vi.fn().mockReturnThis(),
     getMany: vi.fn().mockResolvedValue([]),
@@ -116,6 +117,16 @@ describe('NotificationsService - Unit Tests', () => {
     ]);
 
     const res = await service.checkAndNotifyDueSoonTasks();
+    expect(mockQb.innerJoinAndSelect).toHaveBeenCalledWith('task.project', 'project');
+    expect(mockQb.andWhere).toHaveBeenCalledWith('project.deleted_at IS NULL');
+    expect(notificationRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          type: NotificationType.DUE_SOON,
+          userId: expect.anything(),
+        }),
+      }),
+    );
     expect(res.checkedCount).toBe(2);
     expect(res.notifiedCount).toBe(1);
     expect(res.emailedUsers).toBe(1);

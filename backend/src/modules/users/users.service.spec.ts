@@ -171,8 +171,25 @@ describe('UsersService', () => {
       });
       expect(result.message).toBe('Đổi mật khẩu thành công.');
       expect(userRepo.save).toHaveBeenCalled();
-      const isNewMatch = await bcrypt.compare('BrandNewPassword123', mockUser.password_hash);
+      expect(sessionRepo.delete).toHaveBeenCalledWith({ user_id: 'u-1' });
+      const isNewMatch = await bcrypt.compare('BrandNewPassword123', mockUser.password_hash!);
       expect(isNewMatch).toBe(true);
+    });
+
+    it('returns hasPassword = false for Google OAuth user with password_hash = null', async () => {
+      const googleUser = {
+        id: 'u-google',
+        email: 'google@example.com',
+        full_name: 'Google User',
+        avatar_url: null,
+        password_hash: null,
+        is_active: true,
+        created_at: new Date(),
+      } as User;
+      vi.mocked(userRepo.findOne!).mockResolvedValue(googleUser);
+
+      const profile = await service.getProfile('u-google');
+      expect(profile.hasPassword).toBe(false);
     });
   });
 

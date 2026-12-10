@@ -31,6 +31,41 @@ export interface ParsedDocumentResult {
   extractedTextPreview: string;
 }
 
+export function normalizeDocumentFileName(rawName: string): string {
+  const trimmed = (rawName || 'untitled').trim();
+  if (!trimmed) return 'untitled';
+
+  let hasHighLatin1 = false;
+  let allWithinLatin1 = true;
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code > 0xff) {
+      allWithinLatin1 = false;
+      break;
+    }
+    if (code >= 0x80) {
+      hasHighLatin1 = true;
+    }
+  }
+
+  if (hasHighLatin1 && allWithinLatin1) {
+    try {
+      const decoded = Buffer.from(trimmed, 'latin1').toString('utf8');
+      if (
+        decoded &&
+        !decoded.includes('\uFFFD') &&
+        Buffer.from(decoded, 'utf8').toString('latin1') === trimmed
+      ) {
+        return decoded.slice(0, 255);
+      }
+    } catch {
+      // Giữ nguyên tên gốc nếu không phải chuỗi UTF-8 bị đọc nhầm sang latin1
+    }
+  }
+
+  return trimmed.slice(0, 255);
+}
+
 @Injectable()
 export class DocumentParserService {
   /**
@@ -85,7 +120,8 @@ export class DocumentParserService {
       throw new BadRequestException('Vui lòng chọn tệp tài liệu để tải lên.');
     }
 
-    const fileType = this.extractFileType(file.originalname || '');
+    const normalizedFileName = normalizeDocumentFileName(file.originalname || '');
+    const fileType = this.extractFileType(normalizedFileName);
     if (!fileType) {
       throw new BadRequestException(
         'Định dạng tệp không được hỗ trợ. Chỉ chấp nhận .pdf, .docx, .md hoặc .txt.',
@@ -129,7 +165,7 @@ export class DocumentParserService {
     }
 
     return {
-      fileName: file.originalname,
+      fileName: normalizedFileName,
       fileType,
       fileSize,
       extractedText,

@@ -5,7 +5,7 @@ export const AI_SERVICE = 'AI_SERVICE';
 export interface AiProjectMemberContext {
   id: string;
   fullName: string;
-  email: string;
+  email?: string;
   role?: string;
 }
 

@@ -98,6 +98,25 @@ export class TasksService {
     }
   }
 
+  private async resolveProjectNavContext(
+    projectId: string,
+    knownProject?: Project | null,
+  ): Promise<{ projectKey?: string; workspaceSlug?: string }> {
+    let projectKey = knownProject?.key;
+    let workspaceSlug = knownProject?.workspace?.slug;
+    if (!projectKey || !workspaceSlug) {
+      const projWithWs = await this.projectRepository
+        .findOne({
+          where: { id: projectId },
+          relations: { workspace: true },
+        })
+        .catch(() => null);
+      projectKey = projectKey || projWithWs?.key;
+      workspaceSlug = workspaceSlug || projWithWs?.workspace?.slug;
+    }
+    return { projectKey, workspaceSlug };
+  }
+
   private async runInTransaction<T>(
     work: (manager: EntityManager | null) => Promise<T>,
   ): Promise<T> {
@@ -1368,6 +1387,7 @@ export class TasksService {
       task.reporter_id &&
       task.reporter_id !== userId
     ) {
+      const nav = await this.resolveProjectNavContext(task.project_id, cachedProject);
       this.notificationsService
         .createNotification({
           userId: task.reporter_id,
@@ -1375,7 +1395,9 @@ export class TasksService {
           title: `Hoàn thành: ${task.task_key}`,
           message: `Công việc "${task.title}" đã được chuyển sang trạng thái Hoàn thành.`,
           data: {
+            ...(nav.workspaceSlug ? { workspaceSlug: nav.workspaceSlug } : {}),
             projectId: task.project_id,
+            ...(nav.projectKey ? { projectKey: nav.projectKey } : {}),
             taskId: task.id,
             taskKey: task.task_key,
           },
@@ -1518,6 +1540,7 @@ export class TasksService {
       task.reporter_id &&
       task.reporter_id !== userId
     ) {
+      const nav = await this.resolveProjectNavContext(task.project_id, cachedProject);
       this.notificationsService
         .createNotification({
           userId: task.reporter_id,
@@ -1525,7 +1548,9 @@ export class TasksService {
           title: `Hoàn thành: ${task.task_key}`,
           message: `Công việc "${task.title}" đã được chuyển sang trạng thái Hoàn thành.`,
           data: {
+            ...(nav.workspaceSlug ? { workspaceSlug: nav.workspaceSlug } : {}),
             projectId: task.project_id,
+            ...(nav.projectKey ? { projectKey: nav.projectKey } : {}),
             taskId: task.id,
             taskKey: task.task_key,
           },

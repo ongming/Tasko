@@ -19,7 +19,7 @@ import {
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
 import type { ProjectsService } from '../projects/projects.service.js';
-import { DocumentParserService } from './document-parser.service.js';
+import { DocumentParserService, normalizeDocumentFileName } from './document-parser.service.js';
 import type { IAiService } from './interfaces/ai-service.interface.js';
 import { sanitizeSuggestedTasks } from './gemini-ai.service.js';
 
@@ -608,6 +608,104 @@ describe('AiDocumentService (AIDOC-02)', () => {
 
       expect(analysis.status).toBe(AiAnalysisStatus.COMPLETED);
       expect(savedAnalysisHistory).toHaveLength(0);
+    });
+
+    it('P1: chặn re-analyze khi đang ANALYZING hoặc đã APPLIED, loại Module và ẩn email thành viên khỏi ngữ cảnh AI', async () => {
+      const analyzing = createMockAnalysis();
+      analyzing.status = AiAnalysisStatus.ANALYZING;
+      vi.mocked(aiAnalysisRepo.findOne!).mockResolvedValueOnce(analyzing);
+      await expect(service.analyzeDocument('SHOPX', 'analysis-1')).rejects.toThrow(
+        BadRequestException,
+      );
+
+      const applied = createMockAnalysis();
+      applied.status = AiAnalysisStatus.APPLIED;
+      vi.mocked(aiAnalysisRepo.findOne!).mockResolvedValueOnce(applied);
+      await expect(service.analyzeDocument('SHOPX', 'analysis-1')).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // Khi phân tích hợp lệ: bỏ Module workType & không gửi email sang AI
+      const fresh = createMockAnalysis();
+      vi.mocked(aiAnalysisRepo.findOne!).mockResolvedValueOnce(fresh);
+      workTypeRepo.find = vi.fn().mockResolvedValueOnce([
+        { id: 'wt-mod', project_id: 'proj-uuid-1', name: 'Module', isModule: true },
+        { id: 'wt-task', project_id: 'proj-uuid-1', name: 'Task', isModule: false, is_default: true },
+      ] as WorkType[]);
+      const extractMock = vi.fn().mockResolvedValue([]);
+      aiServiceMock.extractTasksFromText = extractMock;
+
+      await service.analyzeDocument('SHOPX', 'analysis-1');
+
+      const calledInput = extractMock.mock.calls[0][0];
+      expect(calledInput.workTypes.map((w: any) => w.id)).toEqual(['wt-task']);
+      expect(calledInput.members[0].email).toBeUndefined();
+    });
+
+    it('P1: confirmTasks khóa pessimistic_write, cấp task_sequence nguyên tử, phát realtime và gửi notification cho assignee', async () => {
+      const notifyTaskAssigned = vi.fn().mockResolvedValue(undefined);
+      const emitToProject = vi.fn();
+      const serviceWithHooks = new AiDocumentService(
+        aiAnalysisRepo as Repository<AiAnalysis>,
+        projectMemberRepo as Repository<ProjectMember>,
+        workTypeRepo as Repository<WorkType>,
+        projectsService as ProjectsService,
+        documentParserService,
+        aiServiceMock,
+        dataSourceMock as unknown as DataSource,
+        undefined,
+        { notifyTaskAssigned } as any,
+        { emitToProject } as any,
+      );
+
+      const analysis = createMockAnalysis();
+      analysis.status = AiAnalysisStatus.COMPLETED;
+      analysis.suggested_tasks = [
+        {
+          tempId: 'tmp-1',
+          selected: true,
+          title: 'Task từ AI',
+          description: 'Chi tiết',
+          priority: 'HIGH',
+          storyPoints: 5,
+          estimatedHours: 8,
+          assigneeId: 'user-dev-1',
+          workTypeId: 'wt-task',
+          sprintId: null,
+          startDate: null,
+          dueDate: null,
+        },
+      ];
+
+      const { manager } = setupTxManager({ analysis });
+      (manager as any).query = vi.fn().mockImplementation(async (sql: string) => {
+        if (sql.includes('UPDATE "projects"')) {
+          return [[{ task_sequence: '21' }], 1];
+        }
+        return [{ max_pos: '5000' }];
+      });
+
+      const res = await serviceWithHooks.confirmTasks('SHOPX', 'analysis-1', 'user-pm-1', {});
+      expect(manager.findOne).toHaveBeenCalledWith(
+        AiAnalysis,
+        expect.objectContaining({
+          lock: { mode: 'pessimistic_write' },
+        }),
+      );
+      expect(res.tasks[0].taskKey).toBe('SHOPX-21');
+      expect(emitToProject).toHaveBeenCalledWith(
+        'proj-uuid-1',
+        'task:created',
+        expect.objectContaining({ actorId: 'user-pm-1' }),
+      );
+      expect(notifyTaskAssigned).toHaveBeenCalledWith('created-task-id-1', 'user-pm-1');
+    });
+
+    it('P1: normalizeDocumentFileName khôi phục tên tệp tiếng Việt bị lỗi mã hóa latin1 từ Multer', () => {
+      const original = 'Đặc tả yêu cầu dự án.pdf';
+      const garbled = Buffer.from(original, 'utf8').toString('latin1');
+      expect(normalizeDocumentFileName(garbled)).toBe(original);
+      expect(normalizeDocumentFileName(original)).toBe(original);
     });
   });
 

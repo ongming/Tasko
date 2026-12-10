@@ -91,10 +91,20 @@ export function normalizeMulterFileName(rawName: string): string {
   const trimmed = (rawName || 'untitled').trim();
   if (!trimmed) return 'untitled';
 
-  const hasHighLatin1Only =
-    /[\x80-\xFF]/.test(trimmed) && !/[^\x00-\xFF]/.test(trimmed);
+  let hasHighLatin1 = false;
+  let allWithinLatin1 = true;
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code > 0xff) {
+      allWithinLatin1 = false;
+      break;
+    }
+    if (code >= 0x80) {
+      hasHighLatin1 = true;
+    }
+  }
 
-  if (hasHighLatin1Only) {
+  if (hasHighLatin1 && allWithinLatin1) {
     try {
       const decoded = Buffer.from(trimmed, 'latin1').toString('utf8');
       if (
@@ -495,7 +505,13 @@ export class AttachmentsService {
     await this.attachmentRepository.remove(attachment);
 
     if (publicId) {
-      await this.cloudinaryService.deleteFile(publicId, resourceType);
+      try {
+        await this.cloudinaryService.deleteFile(publicId, resourceType);
+      } catch (err) {
+        this.logger.warn(
+          `Xóa tệp trên Cloudinary thất bại (publicId=${publicId}, attachmentId=${attachmentId}): ${err instanceof Error ? err.message : 'Unknown error'}`,
+        );
+      }
     }
 
     this.realtimeGateway?.emitToProject(project.id, 'attachment:updated', {

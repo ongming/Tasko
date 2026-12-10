@@ -273,6 +273,19 @@ describe('AttachmentsService', () => {
         service.remove(projectId, taskId, 'missing-att', uploaderId),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('vẫn xóa bản ghi DB thành công và không ném 500 nếu Cloudinary deleteFile gặp lỗi mạng tạm thời', async () => {
+      const att = createMockAttachment();
+      projectRepo.findOne.mockResolvedValue(mockProject);
+      taskRepo.findOne.mockResolvedValue(mockTask);
+      attachmentRepo.findOne.mockResolvedValue(att);
+      cloudinaryDeleteFileMock.mockRejectedValueOnce(new Error('Cloudinary timeout'));
+
+      const res = await service.remove(projectId, taskId, attachmentId, uploaderId);
+      expect(res).toEqual({ deleted: true, id: attachmentId });
+      expect(attachmentRepo.remove).toHaveBeenCalledWith(att);
+      expect(cloudinaryDeleteFileMock).toHaveBeenCalledWith(att.public_id, 'raw');
+    });
   });
 
   describe('findByTaskPaginated', () => {

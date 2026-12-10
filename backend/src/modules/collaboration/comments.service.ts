@@ -232,22 +232,36 @@ export class CommentsService {
       if (task.assignee_id && task.assignee_id !== userId) recipients.add(task.assignee_id);
       if (task.reporter_id && task.reporter_id !== userId) recipients.add(task.reporter_id);
 
-      const authorName = withAuthor?.user?.full_name || 'Thành viên';
-      for (const recipientId of recipients) {
-        this.notificationsService
-          .createNotification({
-            userId: recipientId,
-            type: NotificationType.COMMENTED,
-            title: `Bình luận mới ở ${task.task_key}`,
-            message: `${authorName} đã bình luận trong "${task.title}": ${trimmedContent.slice(0, 80)}`,
-            data: {
-              projectId: project.id,
-              projectKey: project.key,
-              taskId: task.id,
-              taskKey: task.task_key,
-            },
-          })
-          .catch(() => undefined);
+      if (recipients.size > 0) {
+        let workspaceSlug: string | undefined = project.workspace?.slug;
+        if (!workspaceSlug) {
+          const projectWithWs = await this.projectRepository
+            .findOne({
+              where: { id: project.id },
+              relations: { workspace: true },
+            })
+            .catch(() => null);
+          workspaceSlug = projectWithWs?.workspace?.slug;
+        }
+
+        const authorName = withAuthor?.user?.full_name || 'Thành viên';
+        for (const recipientId of recipients) {
+          this.notificationsService
+            .createNotification({
+              userId: recipientId,
+              type: NotificationType.COMMENTED,
+              title: `Bình luận mới ở ${task.task_key}`,
+              message: `${authorName} đã bình luận trong "${task.title}": ${trimmedContent.slice(0, 80)}`,
+              data: {
+                ...(workspaceSlug ? { workspaceSlug } : {}),
+                projectId: project.id,
+                projectKey: project.key,
+                taskId: task.id,
+                taskKey: task.task_key,
+              },
+            })
+            .catch(() => undefined);
+        }
       }
     }
 

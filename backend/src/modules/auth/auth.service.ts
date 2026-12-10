@@ -1,13 +1,15 @@
 import {
   Injectable,
   Inject,
+  Logger,
   UnauthorizedException,
   ConflictException,
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Cron } from '@nestjs/schedule';
+import { Repository, DataSource, LessThan } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import bcrypt from 'bcrypt';
@@ -35,6 +37,7 @@ export interface AuthTokensResult {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly googleClient: OAuth2Client;
 
   constructor(
@@ -62,10 +65,57 @@ export class AuthService {
   }
 
   /**
+   * Chuẩn hóa địa chỉ email: bỏ khoảng trắng 2 đầu và chuyển về chữ thường
+   */
+  private normalizeEmail(email: string): string {
+    return (email || '').trim().toLowerCase();
+  }
+
+  /**
    * Hàm tiện ích: Băm Token bằng thuật toán SHA-256
    */
   private hashToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
+  }
+
+  /**
+   * Băm OTP gắn chặt với userId (chống đụng độ mã OTP 6 chữ số giữa các user khác nhau)
+   */
+  private hashOtp(userId: string, otp: string): string {
+    return createHash('sha256').update(`${userId}:${otp.trim()}`).digest('hex');
+  }
+
+  /**
+   * Cron job dọn định kỳ các bản ghi hết hạn trong sessions, email_verifications và password_reset_tokens (03:00 sáng giờ VN)
+   */
+  @Cron('0 3 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  async cleanupExpiredAuthRecords(): Promise<{
+    deletedSessions: number;
+    deletedEmailVerifications: number;
+    deletedPasswordResetTokens: number;
+  }> {
+    const now = new Date();
+    const [sessionsRes, verificationsRes, resetTokensRes] = await Promise.all([
+      this.sessionRepository.delete({ expires_at: LessThan(now) }),
+      this.emailVerificationRepository.delete({ expires_at: LessThan(now) }),
+      this.passwordResetTokenRepository.delete({ expires_at: LessThan(now) }),
+    ]);
+
+    const deletedSessions = sessionsRes?.affected ?? 0;
+    const deletedEmailVerifications = verificationsRes?.affected ?? 0;
+    const deletedPasswordResetTokens = resetTokensRes?.affected ?? 0;
+
+    if (deletedSessions + deletedEmailVerifications + deletedPasswordResetTokens > 0) {
+      this.logger.log(
+        `Đã dọn bản ghi Auth hết hạn: ${deletedSessions} sessions, ${deletedEmailVerifications} email_verifications, ${deletedPasswordResetTokens} password_reset_tokens.`,
+      );
+    }
+
+    return {
+      deletedSessions,
+      deletedEmailVerifications,
+      deletedPasswordResetTokens,
+    };
   }
 
   /**
@@ -75,7 +125,8 @@ export class AuthService {
   async register(
     registerDto: RegisterDto,
   ): Promise<{ id: string; email: string; full_name: string; message: string }> {
-    const { email, password, full_name } = registerDto;
+    const email = this.normalizeEmail(registerDto.email);
+    const { password, full_name } = registerDto;
 
     // Kiểm tra xem email đã tồn tại trong CSDL chưa
     const existingUser = await this.userRepository.findOne({ where: { email } });
@@ -100,7 +151,7 @@ export class AuthService {
       const newUser = manager.create(User, {
         email,
         password_hash,
-        full_name,
+        full_name: full_name.trim(),
         avatar_url: null,
         is_active: false,
       });
@@ -132,7 +183,7 @@ export class AuthService {
   }
 
   /**
-   * 1.1. XÁC THỰC EMAIL (Kích hoạt tài khoản khi nhấn vào link)
+   * 1.1. XÁC THỰC EMAIL (Kích hoạt tài khoản khi nhấn vào link — bọc trong Transaction nguyên tử)
    */
   async verifyEmail(rawToken: string): Promise<{ success: boolean; message: string }> {
     if (!rawToken) {
@@ -140,28 +191,53 @@ export class AuthService {
     }
 
     const tokenHash = this.hashToken(rawToken);
-    const verification = await this.emailVerificationRepository.findOne({
-      where: { token_hash: tokenHash },
-      relations: { user: true },
+    const outcome = await this.dataSource.transaction<
+      | { ok: true }
+      | { ok: false; error: BadRequestException }
+    >(async (manager) => {
+      const verification = await manager.findOne(EmailVerification, {
+        where: { token_hash: tokenHash },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!verification) {
+        return {
+          ok: false,
+          error: new BadRequestException('Mã kích hoạt không tồn tại hoặc đã được sử dụng!'),
+        };
+      }
+
+      // Kiểm tra hết hạn 24 giờ (commit việc xóa token hết hạn trước khi ném lỗi)
+      if (new Date() > new Date(verification.expires_at)) {
+        await manager.delete(EmailVerification, verification.id);
+        return {
+          ok: false,
+          error: new BadRequestException(
+            'Mã kích hoạt đã hết hạn! Vui lòng yêu cầu gửi lại email mới.',
+          ),
+        };
+      }
+
+      const user =
+        verification.user ??
+        (await manager.findOne(User, { where: { id: verification.user_id } }));
+      if (!user) {
+        await manager.delete(EmailVerification, verification.id);
+        return {
+          ok: false,
+          error: new BadRequestException('Mã kích hoạt không tồn tại hoặc đã được sử dụng!'),
+        };
+      }
+
+      user.is_active = true;
+      await manager.save(User, user);
+      await manager.delete(EmailVerification, verification.id);
+      return { ok: true };
     });
 
-    if (!verification) {
-      throw new BadRequestException('Mã kích hoạt không tồn tại hoặc đã được sử dụng!');
+    if (!outcome.ok) {
+      throw outcome.error;
     }
-
-    // Kiểm tra hết hạn 24 giờ
-    if (new Date() > new Date(verification.expires_at)) {
-      await this.emailVerificationRepository.delete(verification.id);
-      throw new BadRequestException('Mã kích hoạt đã hết hạn! Vui lòng yêu cầu gửi lại email mới.');
-    }
-
-    // Kích hoạt tài khoản người dùng
-    const user = verification.user;
-    user.is_active = true;
-    await this.userRepository.save(user);
-
-    // Xóa mã kích hoạt đã sử dụng
-    await this.emailVerificationRepository.delete(verification.id);
 
     return {
       success: true,
@@ -170,37 +246,37 @@ export class AuthService {
   }
 
   /**
-   * 1.2. GỬI LẠI EMAIL KÍCH HOẠT (Nếu bị thất lạc hoặc hết hạn)
+   * 1.2. GỬI LẠI EMAIL KÍCH HOẠT (Luôn trả phản hồi trung tính 200 để chống User/Status Enumeration)
    */
   async resendVerificationEmail(email: string): Promise<{ message: string }> {
-    const user = await this.userRepository.findOne({ where: { email } });
-    if (!user) {
-      // Chống User Enumeration: không ném 404 để tránh lộ danh sách email đã đăng ký
-      return {
-        message: 'Nếu địa chỉ email tồn tại trong hệ thống, liên kết kích hoạt mới đã được gửi.',
-      };
+    const normalizedEmail = this.normalizeEmail(email);
+    const neutralMessage = {
+      message:
+        'Nếu địa chỉ email tồn tại và chưa được kích hoạt trong hệ thống, liên kết kích hoạt mới đã được gửi.',
+    };
+
+    const user = await this.userRepository.findOne({ where: { email: normalizedEmail } });
+    // Chống Enumeration: KHÔNG tiết lộ email chưa tồn tại hay đã kích hoạt
+    if (!user || user.is_active) {
+      return neutralMessage;
     }
 
-    if (user.is_active) {
-      throw new ConflictException('Tài khoản này đã được kích hoạt trước đó! Bạn có thể đăng nhập ngay.');
-    }
-
-    // Xóa các mã kích hoạt cũ chưa dùng
-    await this.emailVerificationRepository.delete({ user_id: user.id });
-
-    // Tạo mã kích hoạt mới
+    // Xóa các mã kích hoạt cũ chưa dùng và tạo mã mới trong Transaction
     const rawVerificationToken = randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(rawVerificationToken);
 
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24);
 
-    const verification = this.emailVerificationRepository.create({
-      token_hash: tokenHash,
-      expires_at: expiresAt,
-      user,
+    await this.dataSource.transaction(async (manager) => {
+      await manager.delete(EmailVerification, { user_id: user.id });
+      const verification = manager.create(EmailVerification, {
+        token_hash: tokenHash,
+        expires_at: expiresAt,
+        user,
+      });
+      await manager.save(EmailVerification, verification);
     });
-    await this.emailVerificationRepository.save(verification);
 
     // Gửi email
     await this.mailService.sendVerificationEmail(
@@ -209,16 +285,15 @@ export class AuthService {
       rawVerificationToken,
     );
 
-    return {
-      message: 'Email kích hoạt mới đã được gửi! Vui lòng kiểm tra hộp thư của bạn.',
-    };
+    return neutralMessage;
   }
 
   /**
    * 2. ĐĂNG NHẬP (Tạo Access Token + Refresh Token + Lưu Session)
    */
   async login(loginDto: LoginDto): Promise<AuthTokensResult> {
-    const { email, password } = loginDto;
+    const email = this.normalizeEmail(loginDto.email);
+    const { password } = loginDto;
 
     // Tìm User theo email (chọn rõ password_hash vì cột đặt select: false)
     const user = await this.userRepository.findOne({
@@ -265,7 +340,7 @@ export class AuthService {
     const { credential, accessToken } = params;
     const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
 
-    let email: string | undefined;
+    let rawEmail: string | undefined;
     let name: string | undefined;
     let picture: string | undefined;
 
@@ -280,14 +355,14 @@ export class AuthService {
         if (!payload?.email_verified) {
           throw new UnauthorizedException('Email tài khoản Google này chưa được xác minh chính chủ!');
         }
-        email = payload?.email;
+        rawEmail = payload?.email;
         name = payload?.name;
         picture = payload?.picture;
       } catch (err: any) {
         if (err instanceof UnauthorizedException) throw err;
         throw new UnauthorizedException('Mã xác thực Google không hợp lệ hoặc đã hết hạn!');
       }
-    } 
+    }
     // Cách 2: Xác thực qua Google Access Token (đối chiếu aud/azp khớp GOOGLE_CLIENT_ID chống Token Substitution)
     else if (accessToken) {
       try {
@@ -317,7 +392,7 @@ export class AuthService {
         if (!data?.email_verified) {
           throw new UnauthorizedException('Email tài khoản Google này chưa được xác minh chính chủ!');
         }
-        email = data.email;
+        rawEmail = data.email;
         name = data.name;
         picture = data.picture;
       } catch (err: any) {
@@ -328,22 +403,20 @@ export class AuthService {
       throw new BadRequestException('Vui lòng cung cấp mã xác thực từ Google!');
     }
 
+    const email = this.normalizeEmail(rawEmail || '');
     if (!email) {
       throw new BadRequestException('Không thể lấy thông tin email từ tài khoản Google!');
     }
 
-    // 1. Tìm User theo email trong CSDL
+    // 1. Tìm User theo email đã chuẩn hóa trong CSDL
     let user = await this.userRepository.findOne({ where: { email } });
 
     if (!user) {
-      // Tạo mật khẩu ngẫu nhiên cho tài khoản đăng ký qua Google
-      const randomPassword = randomBytes(32).toString('hex');
-      const passwordHash = await bcrypt.hash(randomPassword, 10);
-
+      // Tài khoản tạo qua Google OAuth để password_hash = null để hasPassword = false chính xác
       user = this.userRepository.create({
         email,
-        full_name: name || 'Người dùng Google',
-        password_hash: passwordHash,
+        full_name: name?.trim() || 'Người dùng Google',
+        password_hash: null,
         avatar_url: picture || null,
         is_active: true, // Google đã xác minh email, tài khoản kích hoạt ngay lập tức
       });
@@ -369,7 +442,7 @@ export class AuthService {
   }
 
   /**
-   * 3. LÀM MỚI TOKEN (Session ID Tracking & Token Reuse Detection)
+   * 3. LÀM MỚI TOKEN (Session ID Tracking, Pessimistic Lock, Active Check & Token Reuse Detection)
    * Token trong Cookie có định dạng: `${sessionId}.${rawToken}`
    */
   async refreshToken(rawCookieValue: string): Promise<AuthTokensResult> {
@@ -382,60 +455,90 @@ export class AuthService {
       throw new UnauthorizedException('Phiên đăng nhập không hợp lệ!');
     }
 
-    // Tìm Session trong database theo sessionId
-    const session = await this.sessionRepository.findOne({
-      where: { id: sessionId },
-      relations: { user: true },
-    });
-
-    // Trường hợp 1: Session không tồn tại (đã logout hoặc đã bị hủy)
-    if (!session) {
-      throw new UnauthorizedException('Phiên đăng nhập không tồn tại hoặc đã đăng xuất!');
-    }
-
-    // Băm token gửi lên để so khớp
     const incomingHash = this.hashToken(rawToken);
 
-    // Trường hợp 2: 🔥 BẮT QUẢ TANG TÁI SỬ DỤNG TRÁI PHÉP (TOKEN REUSE DETECTION)
-    // Phiên này đang tồn tại, nhưng token gửi lên KHÔNG KHỚP với token hiện tại
-    // => Kẻ gian đã xoay vòng token trước đó và người dùng gửi token cũ lên
-    if (session.refresh_token_hash !== incomingHash) {
-      // Tiêu diệt ngay phiên này (hacker đang giữ token mới nhất cũng bị văng ra)
-      await this.sessionRepository.delete(session.id);
-      throw new UnauthorizedException(
-        'Cảnh báo: Phiên làm việc đã bị hủy bỏ !',
-      );
+    const outcome = await this.dataSource.transaction<
+      | { ok: true; data: AuthTokensResult }
+      | { ok: false; error: UnauthorizedException }
+    >(async (manager) => {
+      // Khóa dòng Session riêng (không LEFT JOIN) để tránh lỗi PostgreSQL FOR UPDATE trên outer join
+      const session = await manager.findOne(Session, {
+        where: { id: sessionId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      // Trường hợp 1: Session không tồn tại (đã logout hoặc đã bị hủy)
+      if (!session) {
+        return {
+          ok: false,
+          error: new UnauthorizedException('Phiên đăng nhập không tồn tại hoặc đã đăng xuất!'),
+        };
+      }
+
+      // Trường hợp 2: BẮT QUẢ TANG TÁI SỬ DỤNG TRÁI PHÉP (TOKEN REUSE DETECTION)
+      // Commit lệnh xóa phiên rồi mới ném lỗi ở ngoài Transaction để không bị rollback
+      if (session.refresh_token_hash !== incomingHash) {
+        await manager.delete(Session, session.id);
+        return {
+          ok: false,
+          error: new UnauthorizedException('Cảnh báo: Phiên làm việc đã bị hủy bỏ !'),
+        };
+      }
+
+      // Trường hợp 3: Hết hạn phiên (quá 7 ngày)
+      if (new Date() > new Date(session.expires_at)) {
+        await manager.delete(Session, session.id);
+        return {
+          ok: false,
+          error: new UnauthorizedException('Phiên đăng nhập đã hết hạn! Vui lòng đăng nhập lại.'),
+        };
+      }
+
+      // Trường hợp 4: Kiểm tra trạng thái hoạt động của User
+      const user =
+        session.user ?? (await manager.findOne(User, { where: { id: session.user_id } }));
+      if (!user || !user.is_active) {
+        await manager.delete(Session, session.id);
+        return {
+          ok: false,
+          error: new UnauthorizedException(
+            'Tài khoản chưa được kích hoạt hoặc đã bị vô hiệu hóa!',
+          ),
+        };
+      }
+
+      // Trường hợp 5: HỢP LỆ 100% -> XOAY VÒNG TOKEN (In-place update)
+      const newRawToken = randomBytes(64).toString('hex');
+      const newExpiresAt = new Date();
+      newExpiresAt.setDate(newExpiresAt.getDate() + 7);
+
+      session.refresh_token_hash = this.hashToken(newRawToken);
+      session.expires_at = newExpiresAt;
+      await manager.save(Session, session);
+
+      const payload = { sub: user.id, email: user.email };
+      const accessToken = this.jwtService.sign(payload);
+
+      return {
+        ok: true,
+        data: {
+          accessToken,
+          refreshToken: `${session.id}.${newRawToken}`,
+          user: {
+            id: user.id,
+            email: user.email,
+            full_name: user.full_name,
+            avatar_url: user.avatar_url,
+          },
+        },
+      };
+    });
+
+    if (!outcome.ok) {
+      throw outcome.error;
     }
 
-    // Trường hợp 3: Hết hạn phiên (quá 7 ngày)
-    if (new Date() > new Date(session.expires_at)) {
-      await this.sessionRepository.delete(session.id);
-      throw new UnauthorizedException('Phiên đăng nhập đã hết hạn! Vui lòng đăng nhập lại.');
-    }
-
-    // Trường hợp 4: ✅ HỢP LỆ 100% -> XOAY VÒNG TOKEN (In-place update)
-    const newRawToken = randomBytes(64).toString('hex');
-    const newExpiresAt = new Date();
-    newExpiresAt.setDate(newExpiresAt.getDate() + 7);
-
-    session.refresh_token_hash = this.hashToken(newRawToken);
-    session.expires_at = newExpiresAt;
-    await this.sessionRepository.save(session);
-
-    // Cấp Access Token mới (15 phút)
-    const payload = { sub: session.user.id, email: session.user.email };
-    const accessToken = this.jwtService.sign(payload);
-
-    return {
-      accessToken,
-      refreshToken: `${session.id}.${newRawToken}`,
-      user: {
-        id: session.user.id,
-        email: session.user.email,
-        full_name: session.user.full_name,
-        avatar_url: session.user.avatar_url,
-      },
-    };
+    return outcome.data;
   }
 
   /**
@@ -499,38 +602,39 @@ export class AuthService {
   }
 
   /**
-   * 5. QUÊN MẬT KHẨU — Sinh OTP & gửi email
+   * 5. QUÊN MẬT KHẨU — Sinh OTP gắn theo userId & gửi email
    */
   async forgotPassword(email: string): Promise<{ message: string }> {
+    const normalizedEmail = this.normalizeEmail(email);
     const genericMessage = {
       message:
         'Nếu địa chỉ email tồn tại trong hệ thống, mã OTP đặt lại mật khẩu đã được gửi đến hộp thư của bạn.',
     };
 
-    const user = await this.userRepository.findOne({ where: { email } });
+    const user = await this.userRepository.findOne({ where: { email: normalizedEmail } });
     // Chống User Enumeration: trả về message chung dù user không tồn tại hoặc không active
     if (!user || !user.is_active) {
       return genericMessage;
     }
 
-    // Xóa toàn bộ token reset cũ của user
-    await this.passwordResetTokenRepository.delete({ user_id: user.id });
-
-    // Sinh OTP ngẫu nhiên an toàn mật mã 6 chữ số (CSPRNG)
+    // Sinh OTP ngẫu nhiên an toàn mật mã 6 chữ số (CSPRNG) và băm kèm user.id
     const otp = randomInt(100000, 1000000).toString();
-    const otpHash = this.hashToken(otp);
+    const otpHash = this.hashOtp(user.id, otp);
 
     // Thời hạn 15 phút
     const expiresAt = new Date();
     expiresAt.setMinutes(expiresAt.getMinutes() + 15);
 
-    const resetToken = this.passwordResetTokenRepository.create({
-      otp_hash: otpHash,
-      expires_at: expiresAt,
-      is_used: false,
-      user,
+    await this.dataSource.transaction(async (manager) => {
+      await manager.delete(PasswordResetToken, { user_id: user.id });
+      const resetToken = manager.create(PasswordResetToken, {
+        otp_hash: otpHash,
+        expires_at: expiresAt,
+        is_used: false,
+        user,
+      });
+      await manager.save(PasswordResetToken, resetToken);
     });
-    await this.passwordResetTokenRepository.save(resetToken);
 
     // Gửi email OTP
     await this.mailService.sendPasswordResetOtpEmail(user.email, user.full_name, otp);
@@ -542,12 +646,13 @@ export class AuthService {
    * 5.1. XÁC THỰC OTP ĐẶT LẠI MẬT KHẨU
    */
   async verifyOtp(email: string, otp: string): Promise<{ valid: boolean; message: string }> {
-    const user = await this.userRepository.findOne({ where: { email } });
+    const normalizedEmail = this.normalizeEmail(email);
+    const user = await this.userRepository.findOne({ where: { email: normalizedEmail } });
     if (!user) {
       throw new BadRequestException('OTP không hợp lệ hoặc đã hết hạn!');
     }
 
-    const otpHash = this.hashToken(otp);
+    const otpHash = this.hashOtp(user.id, otp);
     const resetToken = await this.passwordResetTokenRepository.findOne({
       where: { otp_hash: otpHash, user_id: user.id, is_used: false },
     });
@@ -564,42 +669,46 @@ export class AuthService {
   }
 
   /**
-   * 5.2. ĐẶT LẠI MẬT KHẨU (Reset Password)
+   * 5.2. ĐẶT LẠI MẬT KHẨU (Reset Password — bọc trong Transaction nguyên tử + thu hồi toàn bộ phiên cũ)
    */
   async resetPassword(
     email: string,
     otp: string,
     newPassword: string,
   ): Promise<{ message: string }> {
-    const user = await this.userRepository.findOne({ where: { email } });
+    const normalizedEmail = this.normalizeEmail(email);
+    const user = await this.userRepository.findOne({ where: { email: normalizedEmail } });
     if (!user) {
       throw new BadRequestException('OTP không hợp lệ hoặc đã hết hạn!');
     }
 
-    const otpHash = this.hashToken(otp);
-    const resetToken = await this.passwordResetTokenRepository.findOne({
-      where: { otp_hash: otpHash, user_id: user.id, is_used: false },
-    });
-
-    if (!resetToken) {
-      throw new BadRequestException('OTP không hợp lệ hoặc đã hết hạn!');
-    }
-
-    if (new Date() > new Date(resetToken.expires_at)) {
-      throw new BadRequestException('Mã OTP đã hết hạn! Vui lòng yêu cầu gửi lại mã mới.');
-    }
-
-    // Hash mật khẩu mới bằng bcrypt
+    const otpHash = this.hashOtp(user.id, otp);
     const saltRounds = 10;
-    user.password_hash = await bcrypt.hash(newPassword, saltRounds);
-    await this.userRepository.save(user);
+    const newPasswordHash = await bcrypt.hash(newPassword, saltRounds);
 
-    // Đánh dấu token đã sử dụng
-    resetToken.is_used = true;
-    await this.passwordResetTokenRepository.save(resetToken);
+    await this.dataSource.transaction(async (manager) => {
+      const resetToken = await manager.findOne(PasswordResetToken, {
+        where: { otp_hash: otpHash, user_id: user.id, is_used: false },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    // Vô hiệu hóa TẤT CẢ sessions của user để bắt buộc đăng nhập lại
-    await this.sessionRepository.delete({ user: { id: user.id } });
+      if (!resetToken) {
+        throw new BadRequestException('OTP không hợp lệ hoặc đã hết hạn!');
+      }
+
+      if (new Date() > new Date(resetToken.expires_at)) {
+        throw new BadRequestException('Mã OTP đã hết hạn! Vui lòng yêu cầu gửi lại mã mới.');
+      }
+
+      user.password_hash = newPasswordHash;
+      await manager.save(User, user);
+
+      resetToken.is_used = true;
+      await manager.save(PasswordResetToken, resetToken);
+
+      // Vô hiệu hóa TẤT CẢ sessions của user để bắt buộc đăng nhập lại
+      await manager.delete(Session, { user_id: user.id });
+    });
 
     return { message: 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.' };
   }

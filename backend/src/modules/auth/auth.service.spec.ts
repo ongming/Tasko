@@ -39,17 +39,6 @@ describe('AuthService', () => {
   let managerMock: any;
 
   beforeEach(async () => {
-    managerMock = {
-      create: vi.fn((entityClass, data) => ({
-        ...data,
-        id: data.id || 'mock-generated-id',
-      })),
-      save: vi.fn(async (entity) => ({
-        ...entity,
-        id: entity.id || 'mock-saved-id',
-      })),
-    };
-
     userRepo = {
       findOne: vi.fn(),
       create: vi.fn((data: any) => ({ ...data, id: 'mock-user-id' } as User)),
@@ -75,6 +64,35 @@ describe('AuthService', () => {
       create: vi.fn((data: any) => ({ ...data, id: 'mock-reset-token-id' } as PasswordResetToken)),
       save: vi.fn(async (record: any) => ({ ...record, id: record.id || 'mock-reset-token-id' })),
       delete: vi.fn().mockResolvedValue({ affected: 1 }),
+    };
+
+    const repoFor = (entityClass: unknown): any => {
+      if (entityClass === User) return userRepo;
+      if (entityClass === Session) return sessionRepo;
+      if (entityClass === EmailVerification) return emailVerificationRepo;
+      if (entityClass === PasswordResetToken) return passwordResetTokenRepo;
+      return null;
+    };
+
+    managerMock = {
+      findOne: vi.fn((entityClass, opts) => repoFor(entityClass)?.findOne?.(opts)),
+      create: vi.fn((entityClass, data) => {
+        const repo = repoFor(entityClass);
+        return repo?.create ? repo.create(data) : { ...data, id: data.id || 'mock-generated-id' };
+      }),
+      save: vi.fn(async (entityClassOrEntity, maybeEntity) => {
+        if (maybeEntity !== undefined) {
+          const repo = repoFor(entityClassOrEntity);
+          return repo?.save
+            ? repo.save(maybeEntity)
+            : { ...maybeEntity, id: maybeEntity.id || 'mock-saved-id' };
+        }
+        return {
+          ...entityClassOrEntity,
+          id: entityClassOrEntity.id || 'mock-saved-id',
+        };
+      }),
+      delete: vi.fn((entityClass, criteria) => repoFor(entityClass)?.delete?.(criteria)),
     };
 
     dataSourceMock = {
@@ -224,18 +242,19 @@ describe('AuthService', () => {
       expect(mailServiceMock.sendVerificationEmail).not.toHaveBeenCalled();
     });
 
-    it('throws ConflictException if account is already activated', async () => {
+    it('returns neutral 200 message without sending email if account is already activated (anti-enumeration)', async () => {
       userRepo.findOne = vi.fn().mockResolvedValue({ id: 'u1', email: 'active@example.com', is_active: true });
 
-      await expect(service.resendVerificationEmail('active@example.com')).rejects.toThrow(ConflictException);
+      const res = await service.resendVerificationEmail('ACTIVE@Example.com');
+      expect(res.message).toContain('Nếu địa chỉ email tồn tại');
       expect(mailServiceMock.sendVerificationEmail).not.toHaveBeenCalled();
     });
 
-    it('deletes old tokens, creates new token, and sends email for inactive account', async () => {
+    it('deletes old tokens, creates new token, and sends email for inactive account with neutral message', async () => {
       const user = { id: 'u-inactive', email: 'inactive@example.com', full_name: 'Inactive', is_active: false };
       userRepo.findOne = vi.fn().mockResolvedValue(user);
 
-      const res = await service.resendVerificationEmail('inactive@example.com');
+      const res = await service.resendVerificationEmail('  INACTIVE@Example.com  ');
 
       expect(emailVerificationRepo.delete).toHaveBeenCalledWith({ user_id: 'u-inactive' });
       expect(emailVerificationRepo.save).toHaveBeenCalled();
@@ -244,7 +263,7 @@ describe('AuthService', () => {
         'Inactive',
         expect.any(String),
       );
-      expect(res.message).toContain('Email kích hoạt mới đã được gửi');
+      expect(res.message).toContain('Nếu địa chỉ email tồn tại');
     });
   });
 
@@ -341,6 +360,7 @@ describe('AuthService', () => {
         expect.objectContaining({
           email: 'google.new@example.com',
           full_name: 'Google User',
+          password_hash: null,
           is_active: true,
         }),
       );
@@ -512,7 +532,7 @@ describe('AuthService', () => {
         id: 'sess-valid',
         refresh_token_hash: hash,
         expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24),
-        user: { id: 'u1', email: 'valid@example.com', full_name: 'Valid', avatar_url: null },
+        user: { id: 'u1', email: 'valid@example.com', full_name: 'Valid', avatar_url: null, is_active: true },
       };
       sessionRepo.findOne = vi.fn().mockResolvedValue(validSession);
 
@@ -521,6 +541,23 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('mock-jwt-access-token');
       expect(result.refreshToken).toMatch(/^sess-valid\.[a-f0-9]{128}$/);
       expect(sessionRepo.save).toHaveBeenCalled();
+    });
+
+    it('rejects refreshToken and deletes session if user is inactive', async () => {
+      const rawToken = 'fresh_token';
+      const hash = (service as any).hashToken(rawToken);
+      const inactiveSession = {
+        id: 'sess-inactive',
+        refresh_token_hash: hash,
+        expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24),
+        user: { id: 'u1', email: 'inactive@example.com', is_active: false },
+      };
+      sessionRepo.findOne = vi.fn().mockResolvedValue(inactiveSession);
+
+      await expect(service.refreshToken(`sess-inactive.${rawToken}`)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(sessionRepo.delete).toHaveBeenCalledWith('sess-inactive');
     });
   });
 
@@ -722,8 +759,38 @@ describe('AuthService', () => {
       expect(userRepo.save).toHaveBeenCalled();
       expect(mockToken.is_used).toBe(true);
       expect(passwordResetTokenRepo.save).toHaveBeenCalledWith(mockToken);
-      expect(sessionRepo.delete).toHaveBeenCalledWith({ user: { id: 'u1' } });
+      expect(sessionRepo.delete).toHaveBeenCalledWith({ user_id: 'u1' });
       expect(result.message).toContain('thành công');
+    });
+  });
+
+  describe('P1 Group 3 — Email normalization, user-bound OTP hash & cleanup cron', () => {
+    it('normalizes mixed-case/whitespace email on register and login', async () => {
+      userRepo.findOne = vi.fn().mockResolvedValue(null);
+      await service.register({
+        email: '  MixedCase@Example.COM  ',
+        password: 'Password123!',
+        full_name: 'Mixed User',
+      });
+      expect(userRepo.findOne).toHaveBeenCalledWith({ where: { email: 'mixedcase@example.com' } });
+    });
+
+    it('hashes OTP with userId so two users with same 6-digit OTP produce different hashes', () => {
+      const h1 = (service as any).hashOtp('user-a', '123456');
+      const h2 = (service as any).hashOtp('user-b', '123456');
+      expect(h1).not.toBe(h2);
+    });
+
+    it('cleanupExpiredAuthRecords purges expired rows from sessions, email_verifications, and password_reset_tokens', async () => {
+      const res = await service.cleanupExpiredAuthRecords();
+      expect(sessionRepo.delete).toHaveBeenCalled();
+      expect(emailVerificationRepo.delete).toHaveBeenCalled();
+      expect(passwordResetTokenRepo.delete).toHaveBeenCalled();
+      expect(res).toEqual({
+        deletedSessions: 1,
+        deletedEmailVerifications: 1,
+        deletedPasswordResetTokens: 1,
+      });
     });
   });
 });

@@ -9,7 +9,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Repository, type EntityManager } from 'typeorm';
 import {
   AiAnalysis,
   AiAnalysisStatus,
@@ -18,11 +18,15 @@ import {
 } from './entities/ai-analysis.entity.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
+import { ProjectMethodology } from '../projects/entities/project.entity.js';
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
 import { Status, StatusCategory } from '../projects/entities/status.entity.js';
 import { WorkType } from '../projects/entities/work-type.entity.js';
-import { Sprint } from '../sprints/entities/sprint.entity.js';
+import { Sprint, SprintStatus } from '../sprints/entities/sprint.entity.js';
 import { Task, TaskPriority } from '../tasks/entities/task.entity.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { NotificationType } from '../notifications/entities/notification.entity.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import {
   AI_SERVICE,
   type AiProjectMemberContext,
@@ -135,7 +139,52 @@ export class AiDocumentService {
     @Optional()
     @InjectRepository(Sprint)
     private readonly sprintRepository?: Repository<Sprint>,
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
+    @Optional()
+    private readonly realtimeGateway?: RealtimeGateway,
   ) {}
+
+  private async allocateTaskSequenceRange(
+    manager: EntityManager,
+    projectId: string,
+    count: number,
+  ): Promise<{ baseSeq: number; maxPosition: number } | null> {
+    if (typeof manager.query !== 'function') {
+      return null;
+    }
+
+    const rawSeqResult = await manager.query(
+      `UPDATE "projects" SET "task_sequence" = "task_sequence" + $2 WHERE "id" = $1 RETURNING "task_sequence"`,
+      [projectId, count],
+    );
+    const seqRows =
+      Array.isArray(rawSeqResult) && Array.isArray(rawSeqResult[0])
+        ? rawSeqResult[0]
+        : rawSeqResult;
+    const endSeq = Number(
+      (seqRows as Array<{ task_sequence?: string | number }>)?.[0]?.task_sequence,
+    );
+    if (!Number.isFinite(endSeq) || endSeq < count) {
+      throw new NotFoundException('Dự án không tồn tại!');
+    }
+
+    const rawPosResult = await manager.query(
+      `SELECT COALESCE(MAX("position"), 0) AS "max_pos" FROM "tasks" WHERE "project_id" = $1`,
+      [projectId],
+    );
+    const posRows =
+      Array.isArray(rawPosResult) && Array.isArray(rawPosResult[0])
+        ? rawPosResult[0]
+        : rawPosResult;
+    const maxPosition =
+      Number((posRows as Array<{ max_pos?: string | number }>)?.[0]?.max_pos) || 0;
+
+    return {
+      baseSeq: endSeq - count,
+      maxPosition,
+    };
+  }
 
   private extractNonEmptyIds(ids: (string | null | undefined)[]): string[] {
     return Array.from(
@@ -216,13 +265,23 @@ export class AiDocumentService {
     if (!analysis) {
       throw new NotFoundException('Không tìm thấy phiên phân tích tài liệu trong dự án này!');
     }
+    if (analysis.status === AiAnalysisStatus.ANALYZING) {
+      throw new BadRequestException(
+        'Tài liệu này đang trong quá trình phân tích AI. Vui lòng chờ hoàn tất!',
+      );
+    }
+    if (analysis.status === AiAnalysisStatus.APPLIED) {
+      throw new BadRequestException(
+        'Bản phân tích này đã được áp dụng tạo công việc, không thể phân tích lại!',
+      );
+    }
 
     // 1. Chuyển trạng thái sang ANALYZING
     analysis.status = AiAnalysisStatus.ANALYZING;
     analysis.error_message = null;
     await this.aiAnalysisRepository.save(analysis);
 
-    // 2. Lấy ngữ cảnh thành viên & loại công việc thật của Project
+    // 2. Lấy ngữ cảnh thành viên & loại công việc tiêu chuẩn (loại bỏ Module & không gửi email sang AI)
     const [projectMembers, projectWorkTypes] = await Promise.all([
       this.projectMemberRepository.find({
         where: { project_id: project.id },
@@ -238,11 +297,11 @@ export class AiDocumentService {
       .map((pm) => ({
         id: pm.user.id,
         fullName: pm.user.full_name,
-        email: pm.user.email,
         role: pm.role,
       }));
 
-    const workTypeContexts: AiWorkTypeContext[] = projectWorkTypes.map((wt) => ({
+    const standardWorkTypes = projectWorkTypes.filter((wt) => !wt.isModule);
+    const workTypeContexts: AiWorkTypeContext[] = standardWorkTypes.map((wt) => ({
       id: wt.id,
       name: wt.name,
       isDefault: wt.is_default,
@@ -395,10 +454,11 @@ export class AiDocumentService {
       const workTypes = await this.workTypeRepository.find({
         where: { project_id: project.id },
       });
+      const standardWorkTypes = workTypes.filter((wt) => !wt.isModule);
       this.assertIdsValid(
         workTypeIds,
-        new Set(workTypes.map((wt) => wt.id)),
-        (id) => `Loại công việc (${id}) không tồn tại trong dự án này.`,
+        new Set(standardWorkTypes.map((wt) => wt.id)),
+        (id) => `Loại công việc (${id}) không hợp lệ hoặc là Module trong dự án này.`,
       );
     }
 
@@ -470,10 +530,11 @@ export class AiDocumentService {
       throw new NotFoundException('Dự án không tồn tại!');
     }
 
-    return this.dataSource.transaction(async (manager) => {
-      // 1. Kiểm tra bản ghi AiAnalysis tồn tại & chưa APPLIED
+    const confirmResult = await this.dataSource.transaction(async (manager) => {
+      // 1. Khóa dòng AiAnalysis bằng pessimistic_write chống bấm đúp nhân đôi task
       const analysis = await manager.findOne(AiAnalysis, {
         where: { id: analysisId, project_id: project.id },
+        lock: { mode: 'pessimistic_write' },
       });
       if (!analysis) {
         throw new NotFoundException('Không tìm thấy phiên phân tích tài liệu trong dự án này!');
@@ -481,6 +542,11 @@ export class AiDocumentService {
       if (analysis.status === AiAnalysisStatus.APPLIED) {
         throw new ConflictException(
           'Bản phân tích này đã được áp dụng tạo công việc trước đó!',
+        );
+      }
+      if (analysis.status === AiAnalysisStatus.ANALYZING) {
+        throw new BadRequestException(
+          'Tài liệu này đang được phân tích bởi AI, chưa thể xác nhận tạo công việc!',
         );
       }
 
@@ -528,8 +594,15 @@ export class AiDocumentService {
         throw new BadRequestException('Dự án chưa có trạng thái công việc!');
       }
 
-      // 4. Lấy WorkType mặc định của Project
+      // 4. Lấy WorkType tiêu chuẩn mặc định của Project (loại trừ Module)
       const defaultWorkType =
+        (await manager.findOne(WorkType, {
+          where: { project_id: project.id, is_default: true, isModule: false },
+        })) ||
+        (await manager.findOne(WorkType, {
+          where: { project_id: project.id, isModule: false },
+          order: { created_at: 'ASC' },
+        })) ||
         (await manager.findOne(WorkType, {
           where: { project_id: project.id, is_default: true },
         })) ||
@@ -545,14 +618,28 @@ export class AiDocumentService {
       ]);
 
       if (requestedSprintIds.length > 0) {
+        if (project.methodology === ProjectMethodology.KANBAN) {
+          throw new BadRequestException(
+            'Dự án Kanban không hỗ trợ gán công việc vào Sprint!',
+          );
+        }
         const projectSprints = await manager.find(Sprint, {
           where: { project_id: project.id },
         });
+        const sprintById = new Map(projectSprints.map((s) => [s.id, s]));
         this.assertIdsValid(
           requestedSprintIds,
-          new Set(projectSprints.map((s) => s.id)),
+          new Set(sprintById.keys()),
           (id) => `Sprint (${id}) không tồn tại trong dự án này!`,
         );
+        const completedSprintId = requestedSprintIds.find(
+          (id) => sprintById.get(id)?.status === SprintStatus.COMPLETED,
+        );
+        if (completedSprintId) {
+          throw new BadRequestException(
+            'Không thể gán công việc vào Sprint đã hoàn thành (COMPLETED)!',
+          );
+        }
       }
 
       const requestedWorkTypeIds = this.extractNonEmptyIds(
@@ -562,10 +649,11 @@ export class AiDocumentService {
         const projectWorkTypes = await manager.find(WorkType, {
           where: { project_id: project.id },
         });
+        const standardWorkTypes = projectWorkTypes.filter((wt) => !wt.isModule);
         this.assertIdsValid(
           requestedWorkTypeIds,
-          new Set(projectWorkTypes.map((wt) => wt.id)),
-          (id) => `Loại công việc (${id}) không tồn tại trong dự án này.`,
+          new Set(standardWorkTypes.map((wt) => wt.id)),
+          (id) => `Loại công việc (${id}) không hợp lệ hoặc là Module trong dự án này.`,
         );
       }
 
@@ -587,36 +675,47 @@ export class AiDocumentService {
         );
       }
 
-      // 6. Tìm số thứ tự task_key lớn nhất (bao gồm cả soft-deleted) & position lớn nhất
-      const existingTasks = await manager.find(Task, {
-        where: { project_id: project.id },
-        select: { id: true, task_key: true, position: true },
-        withDeleted: true,
-      });
-
-      let maxSeq = 0;
+      // 6. Cấp dải task_key nguyên tử bằng projects.task_sequence (fallback scan cho mock test cũ)
+      let baseSeq = 0;
       let maxPosition = 0;
-      for (const existing of existingTasks) {
-        if (typeof existing.task_key === 'string') {
-          const match = existing.task_key.match(/-(\d+)$/);
-          if (match) {
-            const num = parseInt(match[1], 10);
-            if (!Number.isNaN(num) && num > maxSeq) {
-              maxSeq = num;
+      const allocated = await this.allocateTaskSequenceRange(
+        manager,
+        project.id,
+        selectedTasks.length,
+      );
+      if (allocated) {
+        baseSeq = allocated.baseSeq;
+        maxPosition = allocated.maxPosition;
+      } else {
+        const existingTasks = await manager.find(Task, {
+          where: { project_id: project.id },
+          select: { id: true, task_key: true, position: true },
+          withDeleted: true,
+        });
+        for (const existing of existingTasks) {
+          if (typeof existing.task_key === 'string') {
+            const match = existing.task_key.match(/-(\d+)$/);
+            if (match) {
+              const num = parseInt(match[1], 10);
+              if (!Number.isNaN(num) && num > baseSeq) {
+                baseSeq = num;
+              }
             }
           }
-        }
-        if (typeof existing.position === 'number' && existing.position > maxPosition) {
-          maxPosition = existing.position;
+          if (typeof existing.position === 'number' && existing.position > maxPosition) {
+            maxPosition = existing.position;
+          }
         }
       }
+
+      const completedAt = defaultStatus.category === StatusCategory.DONE ? new Date() : null;
 
       // 7. Tạo & lưu hàng loạt Task entities trong Transaction
       const taskEntities = selectedTasks.map((item, idx) =>
         manager.create(Task, {
           project_id: project.id,
           sprint_id: item.sprintId ?? dto.defaultSprintId ?? null,
-          task_key: `${project.key}-${maxSeq + idx + 1}`,
+          task_key: `${project.key}-${baseSeq + idx + 1}`,
           title: item.title.trim().slice(0, 255),
           description: item.description?.trim() || null,
           type_id: item.workTypeId ?? defaultWorkType?.id ?? null,
@@ -630,6 +729,7 @@ export class AiDocumentService {
           estimated_hours: item.estimatedHours ?? null,
           start_date: item.startDate ? new Date(item.startDate) : null,
           due_date: item.dueDate ? new Date(item.dueDate) : null,
+          completed_at: completedAt,
         }),
       );
 
@@ -673,6 +773,37 @@ export class AiDocumentService {
         tasks: mappedTasks,
       };
     });
+
+    // 9. Sau khi commit Transaction: phát Realtime event & gửi Notification cho từng Assignee
+    for (const created of confirmResult.tasks) {
+      this.realtimeGateway?.emitToProject(project.id, 'task:created', {
+        task: created,
+        actorId: userId,
+      });
+
+      if (this.notificationsService && created.assigneeId && created.assigneeId !== userId) {
+        if (typeof this.notificationsService.notifyTaskAssigned === 'function') {
+          this.notificationsService.notifyTaskAssigned(created.id, userId).catch(() => undefined);
+        } else {
+          this.notificationsService
+            .createNotification({
+              userId: created.assigneeId,
+              type: NotificationType.ASSIGNED,
+              title: `Được giao việc: ${created.taskKey}`,
+              message: `Bạn vừa được giao công việc "${created.title}".`,
+              data: {
+                projectId: project.id,
+                projectKey: project.key,
+                taskId: created.id,
+                taskKey: created.taskKey,
+              },
+            })
+            .catch(() => undefined);
+        }
+      }
+    }
+
+    return confirmResult;
   }
 
   /**
