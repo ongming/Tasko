@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import Logo from "@/components/Logo";
+import { useDocumentMeta } from "@/hooks/useDocumentMeta";
 import minhImg from "@/assets/imgs/Minh.jpg";
 import khoaImg from "@/assets/imgs/Khoa.jpg";
 import heroBoardPreview from "@/assets/imgs/hero-board-preview.png";
@@ -151,6 +152,13 @@ const REVEAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const VIEWPORT_ONCE = { once: true, amount: 0.15 } as const;
 
 export function LandingPage() {
+  useDocumentMeta({
+    title: "Tasko — Nền tảng quản lý dự án & công việc Agile cho doanh nghiệp",
+    description:
+      "Tasko là nền tảng quản lý dự án và công việc Agile hỗ trợ Scrum, Kanban, Scrumban, Control Board, Biểu đồ Gantt, cộng tác thời gian thực WebSocket và Trợ lý AI Gemini.",
+    canonicalPath: "/",
+  });
+
   const [selectedMethod, setSelectedMethod] = useState<MethodKey>("Scrum");
   const activeMethod = METHOD_CONTENT[selectedMethod];
 
@@ -212,7 +220,7 @@ export function LandingPage() {
                 >
                   <Lock className="w-3 h-3 text-slate-400 shrink-0" />
                   <span className="text-[11px] font-mono truncate">
-                    tasko.io/web-production/DAPMK/board
+                    tasko.page/web-production/DAPMK/board
                   </span>
                 </Link>
                 <div className="w-10" />
@@ -222,6 +230,8 @@ export function LandingPage() {
                 <img
                   src={heroBoardPreview}
                   alt="Giao diện bảng Kanban thực tế trên Tasko"
+                  fetchPriority="high"
+                  decoding="async"
                   className="w-full h-auto block select-none"
                 />
               </div>
@@ -296,6 +306,8 @@ export function LandingPage() {
                     key={selectedMethod}
                     src={activeMethod.preview}
                     alt={activeMethod.previewAlt}
+                    loading="lazy"
+                    decoding="async"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
@@ -540,6 +552,8 @@ export function LandingPage() {
                 <img
                   alt="Nguyễn Đình Quang Minh"
                   src={minhImg}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover object-top"
                 />
               </div>
@@ -607,6 +621,8 @@ export function LandingPage() {
                 <img
                   alt="Nguyễn Đăng Khoa"
                   src={khoaImg}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover object-center"
                 />
               </div>
@@ -690,9 +706,9 @@ export function LandingPage() {
                   Tasko
                 </span>
               </div>
-              <h3 className="text-2xl sm:text-3xl font-bold text-white tracking-[-0.02em]">
+              <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-[-0.02em]">
                 Sẵn sàng tổ chức công việc gọn gàng hơn?
-              </h3>
+              </h2>
               <p className="text-slate-400 text-sm mt-2 leading-relaxed">
                 Tạo không gian làm việc đầu tiên miễn phí và bắt đầu quản lý
                 dự án cùng đội ngũ ngay hôm nay.

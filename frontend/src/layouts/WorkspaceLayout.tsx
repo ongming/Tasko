@@ -2,8 +2,13 @@ import React, { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import WorkspaceSidebar from '@/components/workspace/WorkspaceSidebar'
 import WorkspaceTopbar from '@/components/workspace/WorkspaceTopbar'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 export function WorkspaceLayout() {
+  useDocumentMeta({
+    title: 'Không gian làm việc — Tasko',
+    robots: 'noindex, nofollow',
+  })
   const [isMobileOpen, setIsMobileOpen] = useState(false)
 
   return (

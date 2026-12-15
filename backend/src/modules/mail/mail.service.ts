@@ -106,10 +106,13 @@ export class MailService implements IMailService {
    * Gửi email kích hoạt tài khoản Tasko qua Brevo (KHÔNG ghi log token plaintext)
    */
   async sendVerificationEmail(to: string, name: string, token: string): Promise<void> {
-    const frontendUrl = this.configService.get<string>(
+    const rawFrontendUrl = this.configService.get<string>(
       'FRONTEND_URL',
       'http://localhost:5173',
     );
+    const frontendUrl =
+      rawFrontendUrl.split(',')[0]?.trim().replace(/\/+$/, '') ||
+      'http://localhost:5173';
     const verificationUrl = `${frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
     const safeName = this.escapeHtml(name);
     const safeVerificationUrl = this.escapeHtml(verificationUrl);

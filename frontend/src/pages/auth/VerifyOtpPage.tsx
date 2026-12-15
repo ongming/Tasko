@@ -5,6 +5,7 @@ import { AuthLayout } from '@/components/auth/AuthLayout'
 import { AlertBanner } from '@/components/auth/AlertBanner'
 import { authService } from '@/services/authService'
 import { ApiError } from '@/types/api'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 const OTP_LENGTH = 6
 const RESEND_COUNTDOWN = 60
@@ -89,6 +90,10 @@ function OtpInput({
 }
 
 export function VerifyOtpPage() {
+  useDocumentMeta({
+    title: 'Xác thực mã OTP — Tasko',
+    robots: 'noindex, nofollow',
+  })
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 

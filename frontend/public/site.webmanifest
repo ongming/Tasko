@@ -1,0 +1,16 @@
+{
+  "name": "Tasko — Quản lý dự án & công việc Agile",
+  "short_name": "Tasko",
+  "description": "Nền tảng quản lý dự án và công việc Agile hỗ trợ Scrum, Kanban, Scrumban và Trợ lý AI Gemini.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4F46E5",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -28,15 +28,34 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   /**
+   * Helper lấy tùy chọn Cookie phù hợp với môi trường local / production (domain riêng hoặc cross-site)
+   */
+  private getRefreshCookieBaseOptions() {
+    const isProduction = process.env.NODE_ENV === 'production';
+    const rawSameSite = (process.env.COOKIE_SAME_SITE || '').trim().toLowerCase();
+    const sameSite: 'lax' | 'none' | 'strict' =
+      rawSameSite === 'none' || rawSameSite === 'strict' || rawSameSite === 'lax'
+        ? rawSameSite
+        : 'lax';
+    const domain = process.env.COOKIE_DOMAIN?.trim() || undefined;
+
+    return {
+      httpOnly: true,
+      secure: isProduction || sameSite === 'none',
+      sameSite,
+      ...(domain ? { domain } : {}),
+      ...(isProduction && sameSite === 'none' ? { partitioned: true } : {}),
+      path: '/',
+    };
+  }
+
+  /**
    * Helper gài Refresh Token an toàn vào httpOnly Cookie
    */
   private setRefreshTokenCookie(res: Response, token: string) {
     res.cookie('refreshToken', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      ...this.getRefreshCookieBaseOptions(),
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 ngày tính bằng milliseconds
-      path: '/',
     });
   }
 
@@ -44,12 +63,7 @@ export class AuthController {
    * Helper xóa sạch Cookie khi đăng xuất
    */
   private clearRefreshTokenCookie(res: Response) {
-    res.clearCookie('refreshToken', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-    });
+    res.clearCookie('refreshToken', this.getRefreshCookieBaseOptions());
   }
 
   /**
@@ -78,7 +92,11 @@ export class AuthController {
     // -> Tự động chuyển hướng về trang Đăng nhập kèm cờ verified=true
     const acceptHeader = req.headers['accept'] || '';
     if (acceptHeader.includes('text/html')) {
-      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+      const frontendUrl =
+        (process.env.FRONTEND_URL || 'http://localhost:5173')
+          .split(',')[0]
+          ?.trim()
+          .replace(/\/+$/, '') || 'http://localhost:5173';
       return res.redirect(`${frontendUrl}/login?verified=true`);
     }
 

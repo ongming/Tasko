@@ -555,8 +555,6 @@ export function useCreateProject() {
           },
         }
 
-        console.log('Submitting project creation payload:', payload)
-
         const newProject = await projectService.createProject(payload)
 
         // Bắn event để Sidebar và Dashboard tự động làm mới danh sách tức thời

@@ -222,8 +222,11 @@ export class NotificationsService {
         .map((n) => `${n.userId}:${n.data!.taskId}`),
     );
 
-    const frontendUrl =
+    const rawFrontendUrl =
       this.configService?.get<string>('FRONTEND_URL', 'http://localhost:5173') ||
+      'http://localhost:5173';
+    const frontendUrl =
+      rawFrontendUrl.split(',')[0]?.trim().replace(/\/+$/, '') ||
       'http://localhost:5173';
 
     const digestMap = new Map<
@@ -377,8 +380,11 @@ export class NotificationsService {
     });
 
     if (this.mailService && task.assignee?.email) {
-      const frontendUrl =
+      const rawFrontendUrl =
         this.configService?.get<string>('FRONTEND_URL', 'http://localhost:5173') ||
+        'http://localhost:5173';
+      const frontendUrl =
+        rawFrontendUrl.split(',')[0]?.trim().replace(/\/+$/, '') ||
         'http://localhost:5173';
       const url =
         workspaceSlug && projectKey

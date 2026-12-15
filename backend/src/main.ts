@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -22,9 +23,12 @@ function resolveCorsOrigins(): string[] {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     instrument: ObserveInstrument,
   });
+
+  // Tin cậy reverse proxy (Azure Container Apps / Traefik / Nginx) để đọc đúng IP thật & HTTPS
+  app.set('trust proxy', 1);
 
   // 0. Bảo mật HTTP Security Headers qua Helmet
   app.use(
@@ -70,7 +74,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const port = process.env.PORT ?? 3000;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   console.log(`🚀 Tasko Backend đang chạy tại: http://localhost:${port}/api/v1`);
 }
 

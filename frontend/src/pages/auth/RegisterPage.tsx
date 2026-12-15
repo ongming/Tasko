@@ -7,8 +7,15 @@ import { PasswordInput } from '@/components/auth/PasswordInput'
 import { AlertBanner } from '@/components/auth/AlertBanner'
 import { GoogleButton } from '@/components/auth/GoogleButton'
 import { useRegister } from '@/hooks/useRegister'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 export function RegisterPage() {
+  useDocumentMeta({
+    title: 'Đăng ký tài khoản — Tasko',
+    description:
+      'Tạo tài khoản Tasko miễn phí để khởi tạo không gian làm việc Agile, quản lý Sprint, Kanban và cộng tác thời gian thực.',
+    canonicalPath: '/register',
+  })
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -144,13 +151,13 @@ export function RegisterPage() {
           />
           <label htmlFor="register-terms" className="text-xs text-slate-600 leading-relaxed cursor-pointer select-none">
             Tôi đồng ý với{' '}
-            <a href="#terms" className="font-semibold text-indigo-600 hover:underline">
+            <Link to="/terms" className="font-semibold text-indigo-600 hover:underline">
               Điều khoản dịch vụ
-            </a>{' '}
+            </Link>{' '}
             và{' '}
-            <a href="#privacy" className="font-semibold text-indigo-600 hover:underline">
+            <Link to="/privacy" className="font-semibold text-indigo-600 hover:underline">
               Chính sách bảo mật
-            </a>{' '}
+            </Link>{' '}
             của Tasko.
           </label>
         </div>

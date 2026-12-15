@@ -6,8 +6,13 @@ import { TextField } from '@/components/auth/TextField'
 import { AlertBanner } from '@/components/auth/AlertBanner'
 import { authService } from '@/services/authService'
 import { ApiError } from '@/types/api'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 export function ForgotPasswordPage() {
+  useDocumentMeta({
+    title: 'Quên mật khẩu — Tasko',
+    robots: 'noindex, nofollow',
+  })
   const navigate = useNavigate()
 
   const [email, setEmail] = useState('')

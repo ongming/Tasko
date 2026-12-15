@@ -28,18 +28,44 @@ const __dirname = path.dirname(__filename);
 const isCompiledJs = __filename.endsWith('.js');
 const entityExt = isCompiledJs ? 'js' : 'ts';
 
-export const dataSourceOptions: DataSourceOptions = {
-  type: 'postgres',
-  host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT || '5432', 10),
-  username: process.env.DB_USERNAME || 'postgres',
-  password: process.env.DB_PASSWORD || 'postgres',
-  database: process.env.DB_DATABASE || 'tasko_db',
-  entities: [path.resolve(__dirname, `../modules/**/*.entity.${entityExt}`)],
-  migrations: MIGRATIONS,
-  migrationsTableName: 'migrations',
-  synchronize: false,
-};
+const isProduction = process.env.NODE_ENV === 'production';
+// Ưu tiên kết nối trực tiếp (unpooled) cho Migration theo khuyến nghị Neon
+const directUrl =
+  process.env.DATABASE_URL_UNPOOLED?.trim() || process.env.DATABASE_URL?.trim();
+const useDatabaseUrl =
+  Boolean(directUrl) &&
+  (isProduction || process.env.DB_USE_URL === 'true' || !process.env.DB_HOST);
+const enableSsl =
+  process.env.DB_SSL === 'true' ||
+  (process.env.DB_SSL !== 'false' &&
+    useDatabaseUrl &&
+    Boolean(directUrl) &&
+    !/localhost|127\.0\.0\.1/i.test(directUrl!));
+
+export const dataSourceOptions: DataSourceOptions =
+  useDatabaseUrl && directUrl
+    ? {
+        type: 'postgres',
+        url: directUrl,
+        ssl: enableSsl ? { rejectUnauthorized: false } : false,
+        entities: [path.resolve(__dirname, `../modules/**/*.entity.${entityExt}`)],
+        migrations: MIGRATIONS,
+        migrationsTableName: 'migrations',
+        synchronize: false,
+      }
+    : {
+        type: 'postgres',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || '5432', 10),
+        username: process.env.DB_USERNAME || 'postgres',
+        password: process.env.DB_PASSWORD || 'postgres',
+        database: process.env.DB_DATABASE || 'tasko_db',
+        ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+        entities: [path.resolve(__dirname, `../modules/**/*.entity.${entityExt}`)],
+        migrations: MIGRATIONS,
+        migrationsTableName: 'migrations',
+        synchronize: false,
+      };
 
 const AppDataSource = new DataSource(dataSourceOptions);
 

@@ -26,13 +26,13 @@ export function Header() {
 
           {/* Primary Navigation Links */}
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
-            <a href="#features" className="hover:text-slate-950 transition-colors">
+            <a href="/#features" className="hover:text-slate-950 transition-colors">
               Tính năng
             </a>
-            <a href="#methodology" className="hover:text-slate-950 transition-colors">
+            <a href="/#methodology" className="hover:text-slate-950 transition-colors">
               Phương pháp
             </a>
-            <a href="#team" className="hover:text-slate-950 transition-colors">
+            <a href="/#team" className="hover:text-slate-950 transition-colors">
               Đội ngũ
             </a>
           </nav>

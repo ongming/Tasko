@@ -6,8 +6,13 @@ import { PasswordInput } from '@/components/auth/PasswordInput'
 import { AlertBanner } from '@/components/auth/AlertBanner'
 import { authService } from '@/services/authService'
 import { ApiError } from '@/types/api'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 export function ResetPasswordPage() {
+  useDocumentMeta({
+    title: 'Đặt lại mật khẩu — Tasko',
+    robots: 'noindex, nofollow',
+  })
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 

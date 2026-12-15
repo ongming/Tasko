@@ -21,10 +21,19 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
-# Environment files
+# Environment & Secret files
 .env
 .env.*
 !.env.example
+.neon
+.neon/
+*.local
+*.pem
+*.key
+id_rsa*
+*.bak
+*.orig
+uploads/
 
 # Runtime data and diagnostic reports
 pids/

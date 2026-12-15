@@ -26,6 +26,8 @@ const withSuspense = (Component: React.LazyExoticComponent<React.ComponentType<a
 
 // Public Pages (Lazy Loaded Chunks)
 const LandingPage = lazy(() => import('@/pages/LandingPage'))
+const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
+const TermsOfServicePage = lazy(() => import('@/pages/legal/TermsOfServicePage'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
 const VerifyEmailPage = lazy(() => import('@/pages/auth/VerifyEmailPage'))
@@ -54,12 +56,32 @@ const SettingsPage = lazy(() => import('@/pages/workspace/SettingsPage'))
  * Đã áp dụng Route-based Code Splitting (React.lazy + Suspense)
  */
 export const router = createBrowserRouter([
-  // 1. Phân hệ Public (Landing Page có Header & Footer ngoài)
+  // 1. Phân hệ Public (Landing Page & Tài liệu pháp lý có Header & Footer ngoài)
   {
     path: '/',
     element: (
       <MainLayout>
         {withSuspense(LandingPage)}
+      </MainLayout>
+    ),
+  },
+  {
+    path: '/privacy',
+    element: (
+      <MainLayout>
+        {withSuspense(PrivacyPolicyPage)}
+      </MainLayout>
+    ),
+  },
+  {
+    path: '/privacy-policy',
+    element: <Navigate to="/privacy" replace />,
+  },
+  {
+    path: '/terms',
+    element: (
+      <MainLayout>
+        {withSuspense(TermsOfServicePage)}
       </MainLayout>
     ),
   },

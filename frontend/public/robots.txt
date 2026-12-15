@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Disallow: /workspace/
+Disallow: /verify-email
+Disallow: /verify-otp
+Disallow: /reset-password
+
+Sitemap: https://tasko.page/sitemap.xml

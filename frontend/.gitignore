@@ -8,6 +8,10 @@ coverage/
 .nyc_output/
 .cache/
 .vite/
+.eslintcache
+.vercel/
+playwright-report/
+test-results/
 *.tsbuildinfo
 *.tgz
 
@@ -19,10 +23,13 @@ pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Environment files
+# Environment & Secret files
 .env
 .env.*
 !.env.example
+*.local
+*.pem
+*.key
 
 # Operating system files
 .DS_Store

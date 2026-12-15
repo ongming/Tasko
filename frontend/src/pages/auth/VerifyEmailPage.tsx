@@ -4,8 +4,13 @@ import { CheckCircle2, XCircle, Loader2, ArrowRight } from 'lucide-react'
 import Logo from '@/components/Logo'
 import { authService } from '@/services/authService'
 import { ApiError } from '@/types/api'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 export function VerifyEmailPage() {
+  useDocumentMeta({
+    title: 'Xác thực email — Tasko',
+    robots: 'noindex, nofollow',
+  })
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 

@@ -7,8 +7,15 @@ import { PasswordInput } from '@/components/auth/PasswordInput'
 import { AlertBanner } from '@/components/auth/AlertBanner'
 import { GoogleButton } from '@/components/auth/GoogleButton'
 import { useLogin } from '@/hooks/useLogin'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 export function LoginPage() {
+  useDocumentMeta({
+    title: 'Đăng nhập — Tasko',
+    description:
+      'Đăng nhập vào Tasko bằng email hoặc Google để tiếp tục quản lý dự án Scrum, Kanban và Scrumban cùng đội ngũ.',
+    canonicalPath: '/login',
+  })
   const [searchParams] = useSearchParams()
   const isVerifiedFromEmail = searchParams.get('verified') === 'true'
   const isPasswordReset = searchParams.get('passwordReset') === 'true'
