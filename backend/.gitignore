@@ -63,3 +63,35 @@ desktop.ini
 *.swp
 *.swo
 .eslintcache
+
+# Word documents & temporary lock files
+*.docx
+~$*.docx
+*.doc
+~$*.doc
+
+# Temporary PDFs and diagrams (Mermaid, Draw.io)
+*.pdf
+*.drawio.png
+*.mermaid
+*.mmd
+
+# Redundant / temporary Markdown & test docs (keep essential docs)
+*.md
+!README.md
+!**/README.md
+!.github/**/*.md
+TESTS.md
+**/TESTS.md
+docs/
+
+# Agent skills & instructions
+.agent/
+AGENT.md
+AGENTS.md
+**/AGENT.md
+**/AGENTS.md
+DESIGN.md
+PRODUCT.md
+**/DESIGN.md
+**/PRODUCT.md

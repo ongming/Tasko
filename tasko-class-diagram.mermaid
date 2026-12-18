@@ -6,7 +6,6 @@ classDiagram
         +String full_name
         +String avatar_url
         +Boolean is_active
-        +Boolean email_verified
         +DateTime created_at
         +DateTime updated_at
     }
@@ -14,23 +13,32 @@ classDiagram
     class Session {
         +UUID id
         +UUID user_id
-        +String refresh_token
+        +String refresh_token_hash
         +DateTime expires_at
         +DateTime created_at
     }
 
-    class VerificationCode {
+    class EmailVerification {
         +UUID id
         +UUID user_id
-        +String code
-        +String type
+        +String token_hash
         +DateTime expires_at
+        +DateTime created_at
+    }
+
+    class PasswordResetToken {
+        +UUID id
+        +UUID user_id
+        +String otp_hash
+        +DateTime expires_at
+        +Boolean is_used
         +DateTime created_at
     }
 
     class Role {
         +UUID id
         +String name
+        +RoleScope scope
         +String description
     }
 
@@ -49,17 +57,17 @@ classDiagram
         +UUID id
         +String name
         +String slug
-        +String logo_url
+        +String description
         +UUID owner_id
         +DateTime created_at
         +DateTime updated_at
-        +DateTime deleted_at
     }
 
     class WorkspaceMember {
         +UUID id
         +UUID workspace_id
         +UUID user_id
+        +WorkspaceRole role
         +UUID role_id
         +DateTime joined_at
     }
@@ -72,10 +80,11 @@ classDiagram
         +String key
         +String color
         +String description
-        +String methodology
+        +ProjectMethodology methodology
         +DateTime start_date
         +DateTime end_date
-        +JSON settings
+        +JSONB settings
+        +Number task_sequence
         +DateTime created_at
         +DateTime updated_at
         +DateTime deleted_at
@@ -85,8 +94,16 @@ classDiagram
         +UUID id
         +UUID project_id
         +UUID user_id
+        +ProjectRole role
         +UUID role_id
         +DateTime joined_at
+    }
+
+    class StarredProject {
+        +UUID id
+        +UUID user_id
+        +UUID project_id
+        +DateTime created_at
     }
 
     class Sprint {
@@ -94,20 +111,25 @@ classDiagram
         +UUID project_id
         +String name
         +String goal
+        +SprintStatus status
         +DateTime start_date
         +DateTime end_date
-        +String status
+        +Integer position
+        +DateTime created_at
+        +DateTime updated_at
     }
 
     class Status {
         +UUID id
         +UUID project_id
         +String name
-        +String category
+        +StatusCategory category
         +String color
         +Integer position
         +Boolean is_default
         +Integer wip_limit
+        +DateTime created_at
+        +DateTime updated_at
     }
 
     class WorkType {
@@ -120,6 +142,8 @@ classDiagram
         +Boolean is_default
         +Boolean is_subtask
         +Boolean is_module
+        +DateTime created_at
+        +DateTime updated_at
     }
 
     class Workflow {
@@ -135,7 +159,7 @@ classDiagram
         +UUID workflow_id
         +UUID from_status_id
         +UUID to_status_id
-        +JSON conditions
+        +JSONB conditions
         +DateTime created_at
         +DateTime updated_at
     }
@@ -144,74 +168,21 @@ classDiagram
         +UUID id
         +UUID project_id
         +String name
-        +String field_type
-        +JSON options
+        +CustomFieldType field_type
+        +JSONB options
         +Boolean is_required
         +Integer position
+        +DateTime created_at
+        +DateTime updated_at
     }
 
     class CustomFieldValue {
         +UUID id
         +UUID task_id
         +UUID custom_field_id
-        +String value
-    }
-
-    class Task {
-        +UUID id
-        +UUID project_id
-        +Integer task_number
-        +String task_key
-        +String title
-        +String description
-        +String priority
-        +UUID work_type_id
-        +UUID status_id
-        +UUID sprint_id
-        +UUID module_id
-        +UUID parent_id
-        +UUID reporter_id
-        +Date due_date
-        +Date start_date
-        +Integer story_points
-        +String position
-        +JSON custom_fields
+        +JSONB value
         +DateTime created_at
         +DateTime updated_at
-        +DateTime deleted_at
-    }
-
-    class TaskAssignee {
-        +UUID task_id
-        +UUID user_id
-        +DateTime assigned_at
-    }
-
-    class Comment {
-        +UUID id
-        +UUID task_id
-        +UUID user_id
-        +String content
-        +DateTime created_at
-        +DateTime updated_at
-    }
-
-    class Attachment {
-        +UUID id
-        +UUID task_id
-        +UUID user_id
-        +String file_name
-        +String file_url
-        +Integer file_size
-        +String mime_type
-        +DateTime created_at
-    }
-
-    class TaskLink {
-        +UUID id
-        +UUID source_task_id
-        +UUID target_task_id
-        +String link_type
     }
 
     class Label {
@@ -219,21 +190,63 @@ classDiagram
         +UUID project_id
         +String name
         +String color
+        +DateTime created_at
+        +DateTime updated_at
     }
 
     class TaskLabel {
+        +UUID id
         +UUID task_id
         +UUID label_id
+        +DateTime created_at
     }
 
-    class ActivityLog {
+    class Task {
+        +UUID id
+        +UUID project_id
+        +UUID sprint_id
+        +String task_key
+        +String title
+        +String description
+        +UUID type_id
+        +UUID status_id
+        +Integer story_points
+        +TaskPriority priority
+        +UUID assignee_id
+        +UUID reporter_id
+        +Integer position
+        +UUID parent_task_id
+        +UUID module_id
+        +Number estimated_hours
+        +DateTime start_date
+        +DateTime due_date
+        +DateTime completed_at
+        +DateTime created_at
+        +DateTime updated_at
+        +DateTime deleted_at
+    }
+
+    class TaskComment {
         +UUID id
         +UUID task_id
         +UUID user_id
-        +String action
-        +String field_name
-        +String old_value
-        +String new_value
+        +String content
+        +Boolean is_edited
+        +DateTime created_at
+        +DateTime updated_at
+        +DateTime deleted_at
+    }
+
+    class TaskAttachment {
+        +UUID id
+        +UUID task_id
+        +UUID user_id
+        +String file_name
+        +String file_url
+        +String public_id
+        +String resource_type
+        +String mime_type
+        +Integer file_size
         +DateTime created_at
     }
 
@@ -243,58 +256,76 @@ classDiagram
         +String type
         +String title
         +String message
-        +JSON data
+        +JSONB data
         +Boolean is_read
         +DateTime created_at
     }
 
-    User "1" --> "*" Session : has
-    User "1" --> "*" VerificationCode : has
-    User "1" --> "*" Workspace : owns
-    User "1" --> "*" WorkspaceMember : belongs_to
-    User "1" --> "*" ProjectMember : belongs_to
-    User "1" --> "*" Task : reports
-    User "1" --> "*" TaskAssignee : assigned
-    User "1" --> "*" Comment : writes
-    User "1" --> "*" Attachment : uploads
-    User "1" --> "*" ActivityLog : triggers
-    User "1" --> "*" Notification : receives
+    class AiAnalysis {
+        +UUID id
+        +UUID project_id
+        +UUID user_id
+        +String file_name
+        +AiDocumentFileType file_type
+        +Integer file_size
+        +String extracted_text
+        +JSONB suggested_tasks
+        +AiAnalysisStatus status
+        +Integer applied_task_count
+        +String error_message
+        +DateTime created_at
+        +DateTime updated_at
+    }
 
-    Workspace "1" --> "*" WorkspaceMember : contains
+    User "1" --> "*" Session : has
+    User "1" --> "*" EmailVerification : verifies
+    User "1" --> "*" PasswordResetToken : resets
+    User "1" --> "*" Workspace : owns
+    User "1" --> "*" WorkspaceMember : joins
+    User "1" --> "*" Project : owns
+    User "1" --> "*" ProjectMember : joins
+    User "1" --> "*" StarredProject : stars
+    User "1" --> "*" Task : assigned
+    User "1" --> "*" Task : reports
+    User "1" --> "*" TaskComment : writes
+    User "1" --> "*" TaskAttachment : uploads
+    User "1" --> "*" Notification : receives
+    User "1" --> "*" AiAnalysis : initiates
+
+    Workspace "1" --> "*" WorkspaceMember : has_members
     Workspace "1" --> "*" Project : contains
 
-    Role "1" --> "*" WorkspaceMember : defines
-    Role "1" --> "*" ProjectMember : defines
-    Role "1" --> "*" RolePermission : has
-    Permission "1" --> "*" RolePermission : contains
+    Role "1" --> "*" RolePermission : grants
+    Permission "1" --> "*" RolePermission : granted_to
+    Role "0..1" --> "*" WorkspaceMember : maps_workspace_role
+    Role "0..1" --> "*" ProjectMember : maps_project_role
 
-    Project "1" --> "*" ProjectMember : contains
+    Project "1" --> "*" ProjectMember : has_members
+    Project "1" --> "*" StarredProject : starred_by
     Project "1" --> "*" Sprint : manages
     Project "1" --> "*" Status : configures
     Project "1" --> "*" WorkType : defines
-    Project "1" --> "1" Workflow : configures
+    Project "1" --> "*" Workflow : defines
     Project "1" --> "*" CustomField : defines
     Project "1" --> "*" Label : owns
     Project "1" --> "*" Task : owns
+    Project "1" --> "*" AiAnalysis : analyzes
 
-    Workflow "1" --> "*" WorkflowTransition : contains
+    Workflow "1" --> "*" WorkflowTransition : transitions
     Workflow "0..1" --> "*" WorkType : governs
     Status "1" --> "*" WorkflowTransition : from_status
     Status "1" --> "*" WorkflowTransition : to_status
 
-    Status "1" --> "*" Task : groups
-    WorkType "1" --> "*" Task : categorizes
+    Status "1" --> "*" Task : categorizes
+    WorkType "0..1" --> "*" Task : types
     Sprint "0..1" --> "*" Task : plans
     Task "0..1" --> "*" Task : subtasks
+    Task "0..1" --> "*" Task : module_tasks
 
     CustomField "1" --> "*" CustomFieldValue : defines
-    Task "1" --> "*" CustomFieldValue : has
+    Task "1" --> "*" CustomFieldValue : stores
+    Label "1" --> "*" TaskLabel : tagged_on
+    Task "1" --> "*" TaskLabel : has_labels
 
-    Task "1" --> "*" TaskAssignee : has
-    Task "1" --> "*" Comment : contains
-    Task "1" --> "*" Attachment : contains
-    Task "1" --> "*" TaskLink : sources
-    Task "1" --> "*" TaskLink : targets
-    Task "1" --> "*" TaskLabel : tagged
-    Label "1" --> "*" TaskLabel : applied_to
-    Task "1" --> "*" ActivityLog : records
+    Task "1" --> "*" TaskComment : contains
+    Task "1" --> "*" TaskAttachment : contains

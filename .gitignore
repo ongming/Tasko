@@ -31,22 +31,41 @@ desktop.ini
 *.swp
 *.swo
 
-# Agent skills
+# Agent skills & instructions
 .agent/
 
 # Temporary files
 *.tmp
 *.temp
 
-# Graphify Knowledge Graph Cache
+# Graphify Knowledge Graph Cache & Docs
 docs/
 graphify-out/
 
-# Internal Documentation & Diagrams
+# Word documents & temporary lock files
+*.docx
+~$*.docx
+*.doc
+~$*.doc
+
+# Temporary PDFs and diagrams (Mermaid, Draw.io)
+*.pdf
+*.drawio.png
+*.mermaid
+*.mmd
+
+# Redundant / temporary Markdown & test docs (keep essential project docs)
+*.md
+!README.md
+!**/README.md
+!.github/**/*.md
 TESTS.md
+**/TESTS.md
 AGENT.md
 AGENTS.md
+**/AGENT.md
+**/AGENTS.md
 DESIGN.md
 PRODUCT.md
-*.mermaid
-*.docx
+**/DESIGN.md
+**/PRODUCT.md

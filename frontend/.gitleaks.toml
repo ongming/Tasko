@@ -1,0 +1,14 @@
+title = "Tasko Frontend Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore local env files, dependencies, and generated build/coverage artifacts"
+paths = [
+  '''node_modules/''',
+  '''dist/''',
+  '''coverage/''',
+  '''\.env$''',
+  '''\.env\.local$''',
+]

@@ -1,0 +1,18 @@
+title = "Tasko Backend Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore NestJS starter README placeholder badge token, test fixture key, and local env/build artifacts"
+regexes = [
+  '''abc123def456''',
+  '''VERYLONGKEY123''',
+]
+paths = [
+  '''node_modules/''',
+  '''dist/''',
+  '''coverage/''',
+  '''\.env$''',
+  '''\.env\.local$''',
+]

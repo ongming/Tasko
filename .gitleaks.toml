@@ -1,0 +1,22 @@
+title = "Tasko Monorepo Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore NestJS starter README placeholder badge token, test fixture key, binaries, and build artifacts"
+regexes = [
+  '''abc123def456''',
+  '''VERYLONGKEY123''',
+]
+paths = [
+  '''node_modules/''',
+  '''dist/''',
+  '''coverage/''',
+  '''\.env$''',
+  '''\.env\.local$''',
+  '''\.docx$''',
+  '''\.pdf$''',
+  '''\.png$''',
+  '''\.jpg$''',
+]
