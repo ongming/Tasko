@@ -194,6 +194,64 @@ describe('TaskAttachmentsSection', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('tải xuống tệp raw giữ nguyên tên gốc (kể cả khi URL Cloudinary không có đuôi)', async () => {
+    const rawAttachment: TaskAttachmentItem = {
+      ...sampleAttachments[1],
+      id: 'att-md',
+      fileName: 'chức năng.md',
+      fileUrl: 'https://res.cloudinary.com/demo/raw/upload/v1/tasko/attachments/file_eebl55',
+      mimeType: 'text/markdown',
+    }
+    vi.mocked(attachmentService.getAttachments).mockResolvedValue([rawAttachment])
+
+    const originalFetch = globalThis.fetch
+    const mockBlob = new Blob(['# hello'], { type: 'text/markdown' })
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: vi.fn().mockResolvedValue(mockBlob),
+    }) as any
+
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:http://localhost/mock-id')
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => undefined)
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined)
+
+    let capturedDownload = ''
+    const originalAppendChild = document.body.appendChild.bind(document.body)
+    const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      if (node instanceof HTMLAnchorElement) {
+        capturedDownload = node.download
+      }
+      return originalAppendChild(node)
+    })
+
+    try {
+      renderWithQuery(<TaskAttachmentsSection projectId="TASKO" taskId="task-1" />)
+
+      const downloadBtn = await screen.findByRole('button', {
+        name: 'Tải xuống tệp chức năng.md',
+      })
+      fireEvent.click(downloadBtn)
+
+      await waitFor(() => {
+        expect(globalThis.fetch).toHaveBeenCalledWith(rawAttachment.fileUrl)
+        expect(clickSpy).toHaveBeenCalledTimes(1)
+        expect(capturedDownload).toBe('chức năng.md')
+      })
+    } finally {
+      globalThis.fetch = originalFetch
+      createObjectUrlSpy.mockRestore()
+      revokeObjectUrlSpy.mockRestore()
+      clickSpy.mockRestore()
+      appendSpy.mockRestore()
+    }
+  })
+
   describe('Pagination (Tải thêm tệp đính kèm)', () => {
     it('hiển thị nút Tải thêm và nối trang tiếp theo không trùng lặp', async () => {
       const getAttachmentsPaginatedMock = vi

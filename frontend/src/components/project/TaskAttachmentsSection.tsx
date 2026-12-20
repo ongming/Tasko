@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
   FileArchive,
   FileSpreadsheet,
+  Download,
   ExternalLink,
   Trash2,
   Loader2,
@@ -70,6 +71,7 @@ export const TaskAttachmentsSection: React.FC<TaskAttachmentsSectionProps> = ({
 
   const [isDragging, setIsDragging] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const queryKey = ['task-attachments', projectId, taskId] as const
@@ -185,6 +187,32 @@ export const TaskAttachmentsSection: React.FC<TaskAttachmentsSectionProps> = ({
     setIsDragging(false)
     if (isViewer) return
     handleSelectedFile(e.dataTransfer.files?.[0])
+  }
+
+  const handleDownloadAttachment = async (item: TaskAttachmentItem) => {
+    if (downloadingId === item.id) return
+    setActionError(null)
+    setDownloadingId(item.id)
+    try {
+      const response = await fetch(item.fileUrl)
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`)
+      }
+      const blob = await response.blob()
+      const blobUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = item.fileName
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+    } catch {
+      // Fallback mở tab mới nếu CDN chặn fetch/CORS
+      window.open(item.fileUrl, '_blank', 'noopener,noreferrer')
+    } finally {
+      setDownloadingId(null)
+    }
   }
 
   return (
@@ -316,15 +344,27 @@ export const TaskAttachmentsSection: React.FC<TaskAttachmentsSectionProps> = ({
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <a
-                      href={item.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-semibold text-slate-800 hover:text-indigo-600 truncate block"
-                      title={item.fileName}
-                    >
-                      {item.fileName}
-                    </a>
+                    {isImageAttachment(item) ? (
+                      <a
+                        href={item.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-slate-800 hover:text-indigo-600 truncate block"
+                        title={item.fileName}
+                      >
+                        {item.fileName}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadAttachment(item)}
+                        disabled={downloadingId === item.id}
+                        className="text-xs font-semibold text-slate-800 hover:text-indigo-600 truncate block text-left w-full cursor-pointer disabled:opacity-60"
+                        title={`Tải xuống ${item.fileName}`}
+                      >
+                        {item.fileName}
+                      </button>
+                    )}
                     <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
                       <span>{formatFileSize(item.fileSize)}</span>
                       {item.uploader?.fullName && (
@@ -338,16 +378,32 @@ export const TaskAttachmentsSection: React.FC<TaskAttachmentsSectionProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <a
-                    href={item.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                    aria-label={`Mở tệp ${item.fileName}`}
-                    title="Mở / Tải xuống"
+                  {isImageAttachment(item) && (
+                    <a
+                      href={item.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                      aria-label={`Mở tệp ${item.fileName}`}
+                      title="Mở xem ảnh"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadAttachment(item)}
+                    disabled={downloadingId === item.id}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer disabled:opacity-50"
+                    aria-label={`Tải xuống tệp ${item.fileName}`}
+                    title={`Tải xuống ${item.fileName}`}
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                    {downloadingId === item.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                  </button>
 
                   {canDelete &&
                     (isConfirming ? (

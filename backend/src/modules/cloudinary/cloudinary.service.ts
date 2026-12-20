@@ -2,11 +2,29 @@ import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 import streamifier from 'streamifier';
+import { extname } from 'node:path';
 import type {
   CloudinaryResourceType,
   ICloudinaryService,
   UploadedFileResult,
 } from './interfaces/cloudinary-service.interface.js';
+
+export function buildSafeCloudinaryFilename(originalName?: string): string {
+  const raw = (originalName || 'file').trim();
+  const ext = extname(raw).toLowerCase().replace(/[^a-z0-9.]/g, '');
+  const base = ext ? raw.slice(0, -ext.length) : raw;
+  const asciiBase = base
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+
+  return `${asciiBase || 'file'}${ext}`;
+}
 
 @Injectable()
 export class CloudinaryService implements ICloudinaryService {
@@ -75,11 +93,14 @@ export class CloudinaryService implements ICloudinaryService {
       throw new BadRequestException('Tệp tải lên không hợp lệ.');
     }
 
+    const filenameOverride = buildSafeCloudinaryFilename(file.originalname);
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
           folder,
           resource_type: 'auto',
+          filename_override: filenameOverride,
           use_filename: true,
           unique_filename: true,
         },

@@ -62,6 +62,7 @@ describe('CloudinaryService', () => {
         {
           folder: 'tasko/attachments',
           resource_type: 'auto',
+          filename_override: 'spec.pdf',
           use_filename: true,
           unique_filename: true,
         },
@@ -72,6 +73,39 @@ describe('CloudinaryService', () => {
         publicId: 'tasko/attachments/spec_abc123',
         resourceType: 'raw',
       });
+    });
+
+    it('chuyển tên tệp tiếng Việt thành filename_override ASCII giữ nguyên phần mở rộng', async () => {
+      vi.mocked(cloudinary.uploader.upload_stream).mockImplementation(((
+        _options: unknown,
+        callback: (err: unknown, res?: unknown) => void,
+      ) => {
+        const stream = new PassThrough();
+        stream.on('finish', () => {
+          callback(null, {
+            secure_url: 'https://res.cloudinary.com/demo/raw/upload/v1/tasko/attachments/chuc-nang_abc123.md',
+            public_id: 'tasko/attachments/chuc-nang_abc123.md',
+            resource_type: 'raw',
+          });
+        });
+        return stream;
+      }) as never);
+
+      await service.uploadFile(
+        {
+          ...sampleFile,
+          originalname: 'chức năng.md',
+          mimetype: 'text/markdown',
+        },
+        'tasko/attachments',
+      );
+
+      expect(cloudinary.uploader.upload_stream).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filename_override: 'chuc-nang.md',
+        }),
+        expect.any(Function),
+      );
     });
 
     it('ném BadRequestException khi tệp không có buffer', async () => {

@@ -431,7 +431,7 @@ export class AttachmentsService {
     const { project, task } = await this.resolveTaskInProject(projectIdOrKey, taskId);
 
     const uploaded = await this.cloudinaryService.uploadFile(
-      file,
+      { ...file, originalname: normalizedFileName },
       'tasko/attachments',
     );
 
