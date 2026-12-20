@@ -296,8 +296,11 @@ const PROJECT_SETUP_RESPONSE_SCHEMA: Schema = {
   required: ['projectName', 'method', 'workflow', 'workTypes'],
 };
 
-const MAX_RETRY_ATTEMPTS = 3;
-const RETRY_BASE_DELAY_MS = 1500;
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+const DEFAULT_REQUEST_TIMEOUT_MS = 25_000;
+const MAX_RETRY_ATTEMPTS = 2;
+const RETRY_BASE_DELAY_MS = 800;
 
 function isTransientGeminiError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
@@ -306,8 +309,24 @@ function isTransientGeminiError(err: unknown): boolean {
     msg.includes('UNAVAILABLE') ||
     msg.includes('429') ||
     msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('high demand')
+    msg.includes('high demand') ||
+    msg.includes('GEMINI_TIMEOUT')
   );
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, model: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`GEMINI_TIMEOUT: Model "${model}" quá thời gian chờ (${timeoutMs}ms)`)),
+      timeoutMs,
+    );
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function wrapUntrustedContent(tagName: string, rawContent: string): string {
@@ -322,19 +341,39 @@ function sleep(ms: number): Promise<void> {
 @Injectable()
 export class GeminiAiService implements IAiService {
   private readonly logger = new Logger(GeminiAiService.name);
+  private cachedClient: { apiKey: string; client: GoogleGenAI } | null = null;
 
   constructor(private readonly configService: ConfigService) {}
 
-  private getGeminiClientAndModel(): { ai: GoogleGenAI; model: string } {
+  private getGeminiClientAndModel(): {
+    ai: GoogleGenAI;
+    model: string;
+    fallbackModel: string | null;
+    timeoutMs: number;
+  } {
     const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
     if (!apiKey) {
       throw new Error('Chưa cấu hình GEMINI_API_KEY trên máy chủ.');
     }
 
-    const model =
-      this.configService.get<string>('GEMINI_MODEL')?.trim() || 'gemini-2.5-flash';
+    if (!this.cachedClient || this.cachedClient.apiKey !== apiKey) {
+      this.cachedClient = { apiKey, client: new GoogleGenAI({ apiKey }) };
+    }
 
-    return { ai: new GoogleGenAI({ apiKey }), model };
+    const model =
+      this.configService.get<string>('GEMINI_MODEL')?.trim() || DEFAULT_GEMINI_MODEL;
+    const rawFallback = this.configService.get<string>('GEMINI_FALLBACK_MODEL')?.trim();
+    const fallbackCandidate = rawFallback ?? DEFAULT_GEMINI_FALLBACK_MODEL;
+    const fallbackModel =
+      fallbackCandidate && fallbackCandidate !== model ? fallbackCandidate : null;
+
+    const rawTimeout = Number(this.configService.get<string>('GEMINI_TIMEOUT_MS'));
+    const timeoutMs =
+      Number.isFinite(rawTimeout) && rawTimeout >= 5000
+        ? rawTimeout
+        : DEFAULT_REQUEST_TIMEOUT_MS;
+
+    return { ai: this.cachedClient.client, model, fallbackModel, timeoutMs };
   }
 
   private parseGeminiJson<T>(rawText: string | undefined): T {
@@ -352,45 +391,71 @@ export class GeminiAiService implements IAiService {
 
   private async generateWithRetry(
     ai: GoogleGenAI,
-    model: string,
+    primaryModel: string,
     prompt: string,
     responseSchema: Schema = RESPONSE_SCHEMA,
+    fallbackModel: string | null = null,
+    timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
   ) {
+    const modelsToTry = fallbackModel ? [primaryModel, fallbackModel] : [primaryModel];
     let lastError: unknown;
-    for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
-      try {
-        return await ai.models.generateContent({
-          model,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema,
-            temperature: 0.2,
-          },
-        });
-      } catch (err) {
-        lastError = err;
-        if (!isTransientGeminiError(err) || attempt === MAX_RETRY_ATTEMPTS) {
-          break;
+    let lastModel = primaryModel;
+
+    for (const model of modelsToTry) {
+      lastModel = model;
+      for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
+        const startedAt = Date.now();
+        try {
+          const response = await withTimeout(
+            ai.models.generateContent({
+              model,
+              contents: prompt,
+              config: {
+                responseMimeType: 'application/json',
+                responseSchema,
+                temperature: 0.2,
+              },
+            }),
+            timeoutMs,
+            model,
+          );
+          const elapsedMs = Date.now() - startedAt;
+          const usage = response.usageMetadata;
+          this.logger.log(
+            `Gemini "${model}" hoàn tất trong ${elapsedMs}ms (prompt=${usage?.promptTokenCount ?? '?'}, out=${usage?.candidatesTokenCount ?? '?'}, thoughts=${usage?.thoughtsTokenCount ?? 0})`,
+          );
+          return response;
+        } catch (err) {
+          lastError = err;
+          const elapsedMs = Date.now() - startedAt;
+          if (!isTransientGeminiError(err)) {
+            throw err;
+          }
+          if (attempt < MAX_RETRY_ATTEMPTS) {
+            const delayMs = RETRY_BASE_DELAY_MS * attempt;
+            this.logger.warn(
+              `Gemini model "${model}" lỗi tạm thời sau ${elapsedMs}ms (lần ${attempt}/${MAX_RETRY_ATTEMPTS}). Thử lại sau ${delayMs}ms...`,
+            );
+            await sleep(delayMs);
+          } else {
+            this.logger.warn(
+              `Gemini model "${model}" lỗi tạm thời sau ${elapsedMs}ms (${MAX_RETRY_ATTEMPTS}/${MAX_RETRY_ATTEMPTS}).${model !== modelsToTry[modelsToTry.length - 1] ? ' Chuyển sang model dự phòng...' : ''}`,
+            );
+          }
         }
-        const delayMs = RETRY_BASE_DELAY_MS * attempt;
-        this.logger.warn(
-          `Gemini model "${model}" tạm thời quá tải (lần ${attempt}/${MAX_RETRY_ATTEMPTS}). Tự động thử lại sau ${delayMs}ms...`,
-        );
-        await sleep(delayMs);
       }
     }
 
     if (isTransientGeminiError(lastError)) {
       throw new Error(
-        `Hệ thống Google Gemini (${model}) hiện đang quá tải tạm thời (503). Vui lòng bấm "Thử lại" sau vài giây.`,
+        `Hệ thống Google Gemini (${lastModel}) hiện đang quá tải tạm thời hoặc quá thời gian chờ. Vui lòng bấm "Thử lại" sau vài giây.`,
       );
     }
     throw lastError;
   }
 
   async extractTasksFromText(input: ExtractTasksInput): Promise<AiSuggestedTaskItem[]> {
-    const { ai, model } = this.getGeminiClientAndModel();
+    const { ai, model, fallbackModel, timeoutMs } = this.getGeminiClientAndModel();
 
     // Bảo mật quyền riêng tư: KHÔNG gửi địa chỉ email thành viên sang Gemini (chỉ gửi userId + họ tên)
     const membersContext =
@@ -435,7 +500,14 @@ export class GeminiAiService implements IAiService {
       .filter(Boolean)
       .join('\n');
 
-    const response = await this.generateWithRetry(ai, model, prompt, RESPONSE_SCHEMA);
+    const response = await this.generateWithRetry(
+      ai,
+      model,
+      prompt,
+      RESPONSE_SCHEMA,
+      fallbackModel,
+      timeoutMs,
+    );
     const parsed = this.parseGeminiJson<{ tasks?: unknown }>(response.text);
 
     return sanitizeSuggestedTasks(parsed.tasks ?? parsed, input.members, input.workTypes);
@@ -444,7 +516,7 @@ export class GeminiAiService implements IAiService {
   async suggestProjectSetup(
     input: SuggestProjectSetupInput,
   ): Promise<AiProjectSetupSuggestion> {
-    const { ai, model } = this.getGeminiClientAndModel();
+    const { ai, model, fallbackModel, timeoutMs } = this.getGeminiClientAndModel();
 
     const promptSections = [
       'Bạn là kiến trúc sư quy trình Agile & Quản trị Dự án chuyên nghiệp.',
@@ -471,6 +543,8 @@ export class GeminiAiService implements IAiService {
       model,
       promptSections,
       PROJECT_SETUP_RESPONSE_SCHEMA,
+      fallbackModel,
+      timeoutMs,
     );
     const parsed = this.parseGeminiJson<unknown>(response.text);
 
