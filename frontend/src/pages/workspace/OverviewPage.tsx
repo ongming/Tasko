@@ -50,6 +50,7 @@ export function OverviewPage() {
   const canCreateProject = canCreateWorkspaceProject(currentWorkspace)
   const membersRoute = `/${slug}/members`
   const firstBoardRoute = projects[0]?.boardRoute || projectsRoute
+  const writableProjects = projects.filter((p) => p.canWriteTask !== false)
 
   return (
     <div className="w-full min-h-[calc(100vh-3.5rem)] flex flex-col max-w-[1600px] mx-auto p-4 sm:p-6 pb-12">
@@ -63,6 +64,7 @@ export function OverviewPage() {
             onOpenCreateTask={openCreateModal}
             boardRoute={firstBoardRoute}
             hasProjects={projects.length > 0}
+            canCreateTask={writableProjects.length > 0}
           />
 
           {/* 2. 4 Executive Stats KPI Ribbon */}
@@ -101,7 +103,7 @@ export function OverviewPage() {
         isOpen={isCreateModalOpen}
         onClose={closeCreateModal}
         onSubmit={handleCreateTask}
-        projects={projects}
+        projects={writableProjects}
       />
 
       {/* Modal tạo không gian làm việc mới */}

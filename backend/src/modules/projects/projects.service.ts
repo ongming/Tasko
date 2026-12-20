@@ -595,7 +595,7 @@ export class ProjectsService {
       });
 
       if (isAdmin) {
-        return (projects || []).map((p) => this.mapToResponse(p));
+        return this.mapProjectsWithTaskCounts(projects || []);
       }
 
       const projectMemberships = await this.projectMemberRepository.find({
@@ -608,7 +608,7 @@ export class ProjectsService {
         throw new ForbiddenException('Bạn không thuộc không gian làm việc này!');
       }
 
-      return visibleProjects.map((p) => this.mapToResponse(p));
+      return this.mapProjectsWithTaskCounts(visibleProjects);
     }
 
     if (this.projectAccessResolver) {
@@ -620,9 +620,10 @@ export class ProjectsService {
         where: { workspace_id: In(scope.workspaceIds) },
         order: { created_at: 'DESC' },
       });
-      return (projects || [])
-        .filter((p) => this.projectAccessResolver!.canSeeProject(p, scope))
-        .map((p) => this.mapToResponse(p));
+      const visibleProjects = (projects || []).filter((p) =>
+        this.projectAccessResolver!.canSeeProject(p, scope),
+      );
+      return this.mapProjectsWithTaskCounts(visibleProjects);
     }
 
     const userMembers = await this.workspaceMemberRepository.find({
@@ -652,9 +653,10 @@ export class ProjectsService {
       }),
     ]);
     const memberProjectIds = new Set((projectMemberships || []).map((pm) => pm.project_id));
-    return (projects || [])
-      .filter((p) => fullAccessWsIds.has(p.workspace_id) || memberProjectIds.has(p.id))
-      .map((p) => this.mapToResponse(p));
+    const visibleProjects = (projects || []).filter(
+      (p) => fullAccessWsIds.has(p.workspace_id) || memberProjectIds.has(p.id),
+    );
+    return this.mapProjectsWithTaskCounts(visibleProjects);
   }
 
   /**
@@ -2111,12 +2113,39 @@ export class ProjectsService {
     };
   }
 
+  private async mapProjectsWithTaskCounts(projects: Project[]): Promise<ProjectResponseDto[]> {
+    if (projects.length === 0) {
+      return [];
+    }
+
+    let taskCountMap: Map<string, number> | null = null;
+    if (typeof this.taskRepository?.createQueryBuilder === 'function') {
+      const projectIds = projects.map((p) => p.id);
+      const rows = await this.taskRepository
+        .createQueryBuilder('task')
+        .leftJoin('task.type', 'type')
+        .select('task.project_id', 'project_id')
+        .addSelect('COUNT(task.id)', 'total_count')
+        .where('task.project_id IN (:...projectIds)', { projectIds })
+        .andWhere('(type.is_module IS NULL OR type.is_module = false)')
+        .groupBy('task.project_id')
+        .getRawMany<{ project_id: string; total_count: string }>();
+
+      taskCountMap = new Map(rows.map((r) => [r.project_id, Number(r.total_count) || 0]));
+    }
+
+    return projects.map((p) =>
+      this.mapToResponse(p, undefined, taskCountMap ? (taskCountMap.get(p.id) ?? 0) : undefined),
+    );
+  }
+
   private mapToResponse(
     project: Project,
     access?: {
       currentUserRole?: 'WORKSPACE_ADMIN' | 'OWNER' | 'MEMBER' | 'VIEWER';
       currentUserPermissions?: string[];
     },
+    tasksCount?: number,
   ): ProjectResponseDto {
     return {
       id: project.id,
@@ -2130,6 +2159,7 @@ export class ProjectsService {
       endDate: project.endDate,
       workspaceId: project.workspace_id,
       ownerId: project.owner_id,
+      ...(tasksCount !== undefined ? { tasks: tasksCount } : {}),
       ...(access?.currentUserRole ? { currentUserRole: access.currentUserRole } : {}),
       ...(access?.currentUserPermissions
         ? { currentUserPermissions: access.currentUserPermissions }

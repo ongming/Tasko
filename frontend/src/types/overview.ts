@@ -77,6 +77,7 @@ export interface ProjectSummary {
     bg: string
   }
   boardRoute: string
+  canWriteTask?: boolean
 }
 
 export interface DailyVelocity {

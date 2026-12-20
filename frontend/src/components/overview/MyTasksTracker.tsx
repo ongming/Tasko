@@ -29,7 +29,7 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
   return (
     <div className="bg-white rounded-lg border border-slate-200 overflow-hidden flex flex-col">
       {/* Widget Header & Filter Tabs */}
-      <div className="p-4 sm:p-5 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100">
+      <div className="p-4 sm:p-5 pb-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-slate-100">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
             Công việc của tôi
@@ -40,11 +40,11 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
         </div>
 
         {/* Tab buttons */}
-        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-md">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-0.5 rounded-md w-fit">
           <button
             type="button"
             onClick={() => onTabChange('today')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+            className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors ${
               activeTab === 'today'
                 ? 'bg-white text-indigo-600 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -56,7 +56,7 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('in_progress')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+            className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors ${
               activeTab === 'in_progress'
                 ? 'bg-white text-indigo-600 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -68,7 +68,7 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('overdue')}
-            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 transition-colors ${
+            className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap flex items-center gap-1 transition-colors ${
               activeTab === 'overdue'
                 ? 'bg-white text-red-600 font-semibold shadow-2xs'
                 : 'text-red-600 hover:bg-red-50'
@@ -85,7 +85,7 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('upcoming')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+            className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors ${
               activeTab === 'upcoming'
                 ? 'bg-white text-indigo-600 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -97,7 +97,7 @@ export const MyTasksTracker: React.FC<MyTasksTrackerProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('completed')}
-            className={`px-2.5 py-1 rounded text-xs font-medium hidden sm:inline-block transition-colors ${
+            className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap hidden sm:inline-block transition-colors ${
               activeTab === 'completed'
                 ? 'bg-white text-emerald-600 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'

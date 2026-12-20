@@ -1138,13 +1138,24 @@ export class WorkspacesService {
     }> = [];
     let completedVelocityTasks: Array<{ completed_at: Date | null }> = [];
     let myTaskEntities: Task[] = [];
+    const writableProjectIds = new Set<string>();
 
     if (projectIds.length > 0) {
       const statusRepository = this.statusRepo ?? this.dataSource.getRepository(Status);
       const sprintRepository = this.sprintRepo ?? this.dataSource.getRepository(Sprint);
+      const projectMemberRepository =
+        typeof this.dataSource?.getRepository === 'function'
+          ? this.dataSource.getRepository(ProjectMember)
+          : null;
 
-      const [loadedStatuses, loadedActiveSprints, loadedProjAgg, loadedVelocityTasks, loadedMyTasks] =
-        await Promise.all([
+      const [
+        loadedStatuses,
+        loadedActiveSprints,
+        loadedProjAgg,
+        loadedVelocityTasks,
+        loadedMyTasks,
+        loadedProjectMemberships,
+      ] = await Promise.all([
           statusRepository
             .createQueryBuilder('status')
             .where('status.project_id IN (:...projectIds)', { projectIds })
@@ -1210,7 +1221,34 @@ export class WorkspacesService {
                 .take(200)
                 .getMany()
             : Promise.resolve([]),
+          !isFullAccess && projectMemberRepository
+            ? projectMemberRepository.find({
+                where: { user_id: userId, project_id: In(projectIds) },
+                relations: {
+                  roleEntity: {
+                    rolePermissions: {
+                      permission: true,
+                    },
+                  },
+                },
+              })
+            : Promise.resolve([]),
         ]);
+
+      for (const pm of loadedProjectMemberships || []) {
+        const dbPerms =
+          pm.roleEntity?.rolePermissions
+            ?.map((rp) => rp.permission?.code)
+            .filter((code): code is string => Boolean(code)) || [];
+        const roleName = (pm.roleEntity?.name || pm.role || '').toUpperCase();
+        const canWrite =
+          dbPerms.length > 0
+            ? dbPerms.includes('TASK_WRITE')
+            : roleName === 'OWNER' || roleName === 'MEMBER';
+        if (canWrite) {
+          writableProjectIds.add(pm.project_id);
+        }
+      }
 
       statuses = loadedStatuses;
       activeSprints = loadedActiveSprints;
@@ -1401,6 +1439,7 @@ export class WorkspacesService {
           bg: p.color?.startsWith('#') ? 'bg-indigo-600' : p.color || 'bg-indigo-600',
         },
         boardRoute,
+        canWriteTask: isFullAccess || p.owner_id === userId || writableProjectIds.has(p.id),
       };
     });
 

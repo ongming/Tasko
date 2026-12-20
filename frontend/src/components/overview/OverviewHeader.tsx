@@ -7,13 +7,16 @@ interface OverviewHeaderProps {
   onOpenCreateTask: () => void
   boardRoute?: string
   hasProjects?: boolean
+  canCreateTask?: boolean
 }
 
 export const OverviewHeader: React.FC<OverviewHeaderProps> = ({
   onOpenCreateTask,
   boardRoute = '/workspace/projects',
   hasProjects = false,
+  canCreateTask,
 }) => {
+  const showCreateTask = canCreateTask ?? hasProjects
   const { user } = useAuthStore()
 
   const getGreeting = () => {
@@ -52,7 +55,7 @@ export const OverviewHeader: React.FC<OverviewHeaderProps> = ({
           <span>{hasProjects ? 'Mở dự án gần nhất' : 'Danh sách dự án'}</span>
           <ArrowUpRight className="w-4 h-4 text-slate-400" />
         </Link>
-        {hasProjects && (
+        {showCreateTask && (
           <button
             type="button"
             onClick={onOpenCreateTask}
