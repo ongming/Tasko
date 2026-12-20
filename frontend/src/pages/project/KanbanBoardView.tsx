@@ -293,7 +293,7 @@ export function KanbanBoardView() {
       ) : (
         !isLoading && (
           <DndContext
-            sensors={effectiveCanMutateBoard ? dragDrop.sensors : undefined}
+            sensors={effectiveCanMutateBoard ? dragDrop.sensors : []}
             collisionDetection={closestCorners}
             onDragStart={effectiveCanMutateBoard ? dragDrop.handleDragStart : undefined}
             onDragOver={effectiveCanMutateBoard ? dragDrop.handleDragOver : undefined}

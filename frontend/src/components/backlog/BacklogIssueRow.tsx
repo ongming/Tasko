@@ -19,6 +19,7 @@ export interface BacklogIssueRowProps {
   onClickRow: (taskId: string) => void
   renderIssueIcon: (type?: { name: string; icon: string } | null) => React.ReactNode
   isOverlay?: boolean
+  readOnly?: boolean
 }
 
 export const BacklogIssueRow: React.FC<BacklogIssueRowProps> = ({
@@ -34,6 +35,7 @@ export const BacklogIssueRow: React.FC<BacklogIssueRowProps> = ({
   onClickRow,
   renderIssueIcon,
   isOverlay = false,
+  readOnly = false,
 }) => {
   const {
     attributes,
@@ -48,7 +50,7 @@ export const BacklogIssueRow: React.FC<BacklogIssueRowProps> = ({
       type: 'Task',
       issue,
     },
-    disabled: isOverlay || isEditingPoints,
+    disabled: isOverlay || isEditingPoints || readOnly,
   })
 
   const style: React.CSSProperties = {
@@ -83,7 +85,7 @@ export const BacklogIssueRow: React.FC<BacklogIssueRowProps> = ({
       ref={setNodeRef}
       style={style}
       {...attributes}
-      {...listeners}
+      {...(readOnly ? {} : listeners)}
       onClick={() => onClickRow(issue.id)}
       className={`px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50/90 transition-colors group cursor-pointer border-b border-slate-100 last:border-b-0 select-none ${
         isDragging ? 'opacity-30 bg-indigo-50/30 border-dashed border-indigo-300' : ''
@@ -91,7 +93,9 @@ export const BacklogIssueRow: React.FC<BacklogIssueRowProps> = ({
     >
       {/* Vùng bên trái: Grip + Icon + Key + Tiêu đề */}
       <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-4">
-        <GripVertical className="w-3.5 h-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 -ml-1 cursor-grab active:cursor-grabbing" />
+        {!readOnly && (
+          <GripVertical className="w-3.5 h-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 -ml-1 cursor-grab active:cursor-grabbing" />
+        )}
         {renderIssueIcon(issue.type)}
         <span className="font-mono text-xs font-bold text-slate-500 group-hover:text-indigo-600 transition-colors shrink-0 w-20">
           {issue.taskKey}

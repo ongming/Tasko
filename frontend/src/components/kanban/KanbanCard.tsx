@@ -8,6 +8,7 @@ export interface KanbanCardProps {
   task: TaskItem
   onClick?: () => void
   isOverlay?: boolean
+  readOnly?: boolean
   renderWorkTypeIcon?: (typeName?: string | null) => React.ReactNode
 }
 
@@ -15,6 +16,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   task,
   onClick,
   isOverlay = false,
+  readOnly = false,
   renderWorkTypeIcon,
 }) => {
   const {
@@ -30,7 +32,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       type: 'Task',
       task,
     },
-    disabled: isOverlay,
+    disabled: isOverlay || readOnly,
   })
 
   const style: React.CSSProperties = {
@@ -67,9 +69,11 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       ref={setNodeRef}
       style={style}
       {...attributes}
-      {...listeners}
+      {...(readOnly ? {} : listeners)}
       onClick={onClick}
-      className={`group bg-white p-3 rounded-md border border-slate-200 hover:border-slate-300 hover:shadow-xs transition-all cursor-grab active:cursor-grabbing flex flex-col gap-2 select-none ${
+      className={`group bg-white p-3 rounded-md border border-slate-200 hover:border-slate-300 hover:shadow-xs transition-all ${
+        readOnly ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+      } flex flex-col gap-2 select-none ${
         isDragging
           ? 'opacity-30 border-dashed border-indigo-400 bg-indigo-50/20'
           : ''

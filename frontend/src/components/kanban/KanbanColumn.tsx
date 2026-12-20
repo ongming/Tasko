@@ -117,6 +117,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               task={task}
               renderWorkTypeIcon={renderWorkTypeIcon}
               onClick={() => onCardClick(task.id)}
+              readOnly={readOnly}
             />
           ))}
 

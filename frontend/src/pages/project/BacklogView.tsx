@@ -153,6 +153,7 @@ export function BacklogView() {
         if (!dragDrop.shouldIgnoreClick()) setSelectedTaskId(taskId)
       }}
       renderIssueIcon={renderIssueIcon}
+      readOnly={!effectiveCanWriteTask}
     />
   )
 
@@ -230,7 +231,7 @@ export function BacklogView() {
       {/* 2. Danh sách các Sprint & Kho Backlog */}
       {!isLoading && (
         <DndContext
-          sensors={effectiveCanWriteTask ? dragDrop.sensors : undefined}
+          sensors={effectiveCanWriteTask ? dragDrop.sensors : []}
           collisionDetection={closestCorners}
           onDragStart={effectiveCanWriteTask ? dragDrop.handleDragStart : undefined}
           onDragOver={effectiveCanWriteTask ? dragDrop.handleDragOver : undefined}

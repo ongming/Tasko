@@ -562,7 +562,7 @@ export function CalendarView() {
       {/* 2. Lưới Lịch Công việc phẳng chuẩn Impeccable + Khu Chưa lên lịch */}
       {!isLoading && (
         <DndContext
-          sensors={canWriteTask ? sensors : undefined}
+          sensors={canWriteTask ? sensors : []}
           collisionDetection={pointerWithin}
           onDragStart={canWriteTask ? handleDragStart : undefined}
           onDragEnd={canWriteTask ? handleDragEnd : undefined}
