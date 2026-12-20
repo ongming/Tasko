@@ -654,27 +654,41 @@ export class WorkspacesService {
    * Lấy danh sách thành viên của Workspace
    */
   async getMembers(wsId: string) {
-    const members = await this.memberRepo.find({
-      where: { workspace_id: wsId },
-      relations: { user: true, roleEntity: true },
-      order: { joined_at: 'ASC' },
-    });
+    const [workspace, members] = await Promise.all([
+      this.workspaceRepo.findOne({
+        where: { id: wsId },
+        select: { id: true, owner_id: true },
+      }),
+      this.memberRepo.find({
+        where: { workspace_id: wsId },
+        relations: { user: true, roleEntity: true },
+        order: { joined_at: 'ASC' },
+      }),
+    ]);
 
-    return members.map((m) => ({
-      id: m.id,
-      userId: m.user_id,
-      user: {
-        id: m.user.id,
-        email: m.user.email,
-        fullName: m.user.full_name,
-        avatarUrl: m.user.avatar_url,
-      },
-      roleId: m.roleId,
-      role: m.roleEntity
-        ? { id: m.roleEntity.id, name: m.roleEntity.name }
-        : { id: null, name: m.role },
-      joinedAt: m.joined_at,
-    }));
+    return members.map((m) => {
+      const isOwner =
+        m.role === WorkspaceRole.OWNER ||
+        (Boolean(workspace?.owner_id) && workspace?.owner_id === m.user_id);
+
+      return {
+        id: m.id,
+        userId: m.user_id,
+        user: {
+          id: m.user.id,
+          email: m.user.email,
+          fullName: m.user.full_name,
+          avatarUrl: m.user.avatar_url,
+        },
+        roleId: m.roleId,
+        role: isOwner
+          ? { id: m.roleEntity?.id ?? m.roleId ?? null, name: WorkspaceRole.OWNER }
+          : m.roleEntity
+            ? { id: m.roleEntity.id, name: m.roleEntity.name }
+            : { id: null, name: m.role },
+        joinedAt: m.joined_at,
+      };
+    });
   }
 
   /**
@@ -784,6 +798,7 @@ export class WorkspacesService {
     }
 
     member.roleId = newRole.id;
+    member.roleEntity = newRole;
     member.role =
       newRole.name === 'ADMIN' ? WorkspaceRole.ADMIN : WorkspaceRole.MEMBER;
     await this.memberRepo.save(member);

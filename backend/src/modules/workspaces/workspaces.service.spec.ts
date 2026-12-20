@@ -383,6 +383,28 @@ describe('WorkspacesService - Unit Tests', () => {
       const res = await service.getMembers(wsId);
       expect(res).toHaveLength(1);
       expect(res[0].user.email).toBe('test@example.com');
+      expect(res[0].role.name).toBe('ADMIN');
+    });
+
+    it('getMembers: trả về role.name = OWNER cho Chủ sở hữu dù roleEntity là ADMIN', async () => {
+      vi.mocked(workspaceRepo.findOne!).mockResolvedValue({
+        id: wsId,
+        owner_id: userId,
+      } as Workspace);
+      vi.mocked(memberRepo.find!).mockResolvedValue([
+        {
+          id: 'm-owner',
+          user_id: userId,
+          user: { id: userId, email: 'owner@tasko.vn', full_name: 'Owner', avatar_url: null },
+          roleId,
+          roleEntity: { id: roleId, name: 'ADMIN' },
+          role: WorkspaceRole.OWNER,
+          joined_at: new Date(),
+        } as any,
+      ]);
+
+      const res = await service.getMembers(wsId);
+      expect(res[0].role).toEqual({ id: roleId, name: 'OWNER' });
     });
 
     it('addMember: thêm thành viên mới thành công', async () => {
@@ -428,6 +450,39 @@ describe('WorkspacesService - Unit Tests', () => {
       await expect(
         service.updateMemberRole(wsId, userId, { roleId: 'member-role-id' }),
       ).rejects.toThrow('Không thể hạ vai trò Quản trị viên duy nhất của Không gian làm việc!');
+    });
+
+    it('updateMemberRole: đồng bộ roleEntity cùng roleId để TypeORM không ghi đè role_id cũ khi save()', async () => {
+      const oldRole = { id: 'member-role-id', name: 'MEMBER', scope: RoleScope.WORKSPACE } as Role;
+      const newRole = { id: 'admin-role-id', name: 'ADMIN', scope: RoleScope.WORKSPACE } as Role;
+      const existingMember = {
+        id: 'm-1',
+        workspace_id: wsId,
+        user_id: userId,
+        roleId: oldRole.id,
+        roleEntity: oldRole,
+        role: WorkspaceRole.MEMBER,
+      } as any;
+
+      vi.mocked(workspaceRepo.findOne!).mockResolvedValue({
+        id: wsId,
+        owner_id: 'owner-user-id',
+      } as Workspace);
+      vi.mocked(memberRepo.findOne!).mockResolvedValue(existingMember);
+      vi.mocked(roleRepo.findOne!).mockResolvedValue(newRole);
+      vi.mocked(memberRepo.save!).mockImplementation(async (m: any) => m);
+
+      const res = await service.updateMemberRole(wsId, userId, { roleId: newRole.id });
+
+      expect(res.roleId).toBe(newRole.id);
+      expect(res.role).toEqual({ id: newRole.id, name: 'ADMIN' });
+      expect(memberRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          roleId: newRole.id,
+          roleEntity: newRole,
+          role: WorkspaceRole.ADMIN,
+        }),
+      );
     });
 
     it('removeMember: chặn xóa khi là ADMIN duy nhất', async () => {

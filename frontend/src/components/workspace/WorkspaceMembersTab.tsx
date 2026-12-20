@@ -405,8 +405,8 @@ export function WorkspaceMembersTab({ workspace, canManage }: WorkspaceMembersTa
       )}
 
       {/* Danh sách thành viên hiện tại */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+        <div className="p-5 border-b border-slate-100 rounded-t-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Users className="w-4 h-4 text-indigo-600" />
             <h3 className="text-sm font-bold text-slate-800">
@@ -438,7 +438,7 @@ export function WorkspaceMembersTab({ workspace, canManage }: WorkspaceMembersTa
         ) : (
           <div className="divide-y divide-slate-100">
             {filteredMembers.map((m) => {
-              const isOwner = m.role.name === 'OWNER'
+              const isOwner = m.role.name === 'OWNER' || workspace.ownerId === m.userId
               const isSelf = m.userId === currentUser?.id
               const canEditThisMember = canManage && !isOwner && !isSelf
               const initials = m.user.fullName ? m.user.fullName.slice(0, 2).toUpperCase() : 'U'
@@ -446,7 +446,7 @@ export function WorkspaceMembersTab({ workspace, canManage }: WorkspaceMembersTa
               return (
                 <div
                   key={m.id}
-                  className="p-4 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                  className="p-4 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors last:rounded-b-2xl"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     {m.user.avatarUrl ? (

@@ -606,7 +606,7 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
                 Không tìm thấy thành viên nào phù hợp.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden bg-white shadow-2xs">
+              <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl bg-white shadow-2xs">
                 {filteredMembers.map((member) => {
                   const isOwner =
                     member.role?.name === 'OWNER' || project?.ownerId === member.userId
@@ -618,7 +618,7 @@ export const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({
                   return (
                     <div
                       key={member.id}
-                      className="flex items-center justify-between px-4 py-3 hover:bg-slate-50/70 transition-colors gap-3"
+                      className="flex items-center justify-between px-4 py-3 hover:bg-slate-50/70 transition-colors gap-3 first:rounded-t-xl last:rounded-b-xl"
                     >
                       {/* Avatar & Thông tin */}
                       <div className="flex items-center gap-3 min-w-0">
