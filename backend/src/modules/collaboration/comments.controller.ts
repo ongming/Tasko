@@ -12,8 +12,11 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { CommentsService } from './comments.service.js';
-import { CreateTaskCommentDto, UpdateTaskCommentDto } from './dto/task-comment.dto.js';
-import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
+import {
+  CreateTaskCommentDto,
+  FindTaskCommentsQueryDto,
+  UpdateTaskCommentDto,
+} from './dto/task-comment.dto.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RbacPermissionGuard } from '../../common/guards/rbac-permission.guard.js';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator.js';
@@ -29,7 +32,7 @@ export class CommentsController {
   async findByTask(
     @Param('projectId') projectId: string,
     @Param('taskId') taskId: string,
-    @Query() query?: PaginationQueryDto,
+    @Query() query?: FindTaskCommentsQueryDto,
   ) {
     if (query === undefined) {
       return this.commentsService.findByTask(projectId, taskId);
