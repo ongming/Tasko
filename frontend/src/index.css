@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');
 @import "tailwindcss";
+@source inline("bg-{indigo,emerald,violet,sky,rose,amber,blue,purple,teal,cyan,orange,pink,slate}-{500,600}");
 
 /* Cấu hình font-family chuẩn IBM Plex Sans & JetBrains Mono cho độ sắc nét kỹ thuật */
 @theme {

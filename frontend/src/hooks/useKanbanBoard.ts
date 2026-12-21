@@ -10,7 +10,7 @@ import type { ProjectLabel, ProjectWorkType } from '@/types/projectConfig'
 import { useDragAndDrop } from '@/hooks/useDragAndDrop'
 import { useProjectRealtime } from '@/hooks/useProjectRealtime'
 import { resolveDropPosition } from '@/utils/dragPosition'
-import { isScrumProject } from '@/utils/projectMethod'
+import { isScrumProject, supportsWipLimit } from '@/utils/projectMethod'
 
 export interface BoardColumn {
   id: string
@@ -126,6 +126,7 @@ export function useKanbanBoard(projectParam: string) {
       }
 
       if (statuses && statuses.length > 0) {
+        const wipSupported = projData ? supportsWipLimit(projData) : true
         const dynamicCols: BoardColumn[] = statuses.map((st) => {
           let colorBadge = 'bg-slate-400'
           let countBadgeClass = 'bg-slate-200/90 text-slate-700'
@@ -150,7 +151,7 @@ export function useKanbanBoard(projectParam: string) {
             countBadgeClass,
             wrapperClass: 'bg-slate-100/60 border border-slate-200/70',
             quickAddClass,
-            wipLimit: st.wipLimit ?? null,
+            wipLimit: wipSupported ? (st.wipLimit ?? null) : null,
             tasks: [],
           }
         })
